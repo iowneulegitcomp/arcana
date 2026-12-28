@@ -1,0 +1,235 @@
+'use strict'
+const catalog = {
+  Input: [[], ['Out'], 'Toggle between 0 and 1.'],
+  Constant: [[], ['Out'], 'Emit a fixed unsigned value.'],
+  Clock: [[], ['Pulse'], 'Alternate between 0 and 1 every tick.'],
+  Lamp: [['In'], [], 'Display the incoming signal.'],
+  AND: [['A', 'B'], ['Out'], 'High when both inputs are high.'],
+  OR: [['A', 'B'], ['Out'], 'High when either input is high.'],
+  XOR: [['A', 'B'], ['Out'], 'High when exactly one input is high.'],
+  NOT: [['A'], ['Out'], 'Invert the input signal.'],
+  NAND: [['A', 'B'], ['Out'], 'Low when both inputs are high.'],
+  NOR: [['A', 'B'], ['Out'], 'High when both inputs are low.'],
+  XNOR: [['A', 'B'], ['Out'], 'High when the inputs match.'],
+  Latch: [['Set', 'Reset'], ['Q'], 'Hold Q until set or reset. Both high gives X.'],
+  FlipFlop: [['D', 'Clock'], ['Q'], 'Capture D on a rising clock edge.'],
+  Register: [['Data', 'Clock'], ['Q'], 'Capture a 4-bit word on a rising edge.'],
+  Counter: [['Clock', 'Reset'], ['Q'], 'Count rising edges modulo 16.'],
+  RAM: [['Addr', 'Data', 'Write', 'Clock'], ['Q'], 'Read a word at Addr. Write on a rising edge.'],
+  Add: [['A', 'B'], ['Sum', 'Carry'], 'Add two 4-bit words.'],
+  Equal: [['A', 'B'], ['Out'], 'Compare two values for equality.'],
+  Greater: [['A', 'B'], ['Out'], 'High when A is greater than B.'],
+  Mux: [['A', 'B', 'Select'], ['Out'], 'Select A at 0 or B at 1.'],
+  Demux: [['In', 'Select'], ['A', 'B'], 'Route In to A at 0 or B at 1.'],
+  Bus: [['Bit 0', 'Bit 1', 'Bit 2', 'Bit 3'], ['Word'], 'Pack four bits, least significant first.'],
+  Split: [['Word'], ['Bit 0', 'Bit 1', 'Bit 2', 'Bit 3'], 'Unpack a 4-bit word.'],
+  Via: [['In'], ['Out'], 'Route a signal to a different layer.'],
+}
+const memoryTypes = ['Latch', 'FlipFlop', 'Register', 'Counter', 'RAM']
+const ports = (n) =>
+  n.graph
+    ? [
+        n.graph.nodes.filter((i) => i.type === 'Input').map((i) => i.label),
+        n.graph.nodes.filter((i) => i.type === 'Lamp').map((i) => i.label),
+        'Reusable formation with independent state.',
+      ]
+    : catalog[n.type]
+const binary = (value) => (value === null ? null : Number(Boolean(value)))
+function gate(type, values) {
+  const [a, b, c] = values
+  const x = binary(a),
+    y = binary(b)
+  switch (type) {
+    case 'AND':
+    case 'NAND':
+      return [
+        x === 0 || y === 0
+          ? Number(type === 'NAND')
+          : x === null || y === null
+            ? null
+            : Number(type === 'AND'),
+      ]
+    case 'OR':
+    case 'NOR':
+      return [
+        x === 1 || y === 1 ? Number(type === 'OR') : x === null || y === null ? null : Number(type === 'NOR'),
+      ]
+    case 'NOT':
+      return [x === null ? null : 1 - x]
+    case 'Mux':
+      return [c === null ? (a === b ? a : null) : c ? b : a]
+    case 'Demux':
+      return b === null ? [null, null] : b ? [0, a] : [a, 0]
+    case 'Via':
+    case 'Lamp':
+      return [a]
+  }
+  if (values.includes(null))
+    return type === 'Split' ? Array(4).fill(null) : type === 'Add' ? [null, null] : [null]
+  switch (type) {
+    case 'XOR':
+      return [x ^ y]
+    case 'XNOR':
+      return [1 - (x ^ y)]
+    case 'Add': {
+      const sum = (a & 15) + (b & 15)
+      return [sum & 15, sum >> 4]
+    }
+    case 'Equal':
+      return [Number(a === b)]
+    case 'Greater':
+      return [Number(a > b)]
+    case 'Bus':
+      return [values.reduce((word, v, i) => word | (binary(v) << i), 0)]
+    case 'Split':
+      return [0, 1, 2, 3].map((i) => (a >> i) & 1)
+  }
+}
+function sample(n, inputs) {
+  const [a, b, write, clock] = inputs
+  const edge = binary(n.type === 'Counter' ? a : n.type === 'RAM' ? clock : b)
+  const rising = edge === 1 && !n.edge
+  n.edge = edge
+  if (n.type === 'Latch') {
+    if (a === null || b === null || (a && b)) n.q = null
+    else if (a || b) n.q = Number(Boolean(a))
+  } else if (n.type === 'Counter') {
+    if (b) n.q = 0
+    else if (rising && n.q !== null) n.q = (n.q + 1) & 15
+  } else if (n.type === 'RAM') {
+    if (rising && write && a !== null) n.ram[a & 15] = b === null ? null : b & 15
+  } else if (rising) {
+    n.q = n.type === 'FlipFlop' ? binary(a) : a === null ? null : a & 15
+  }
+}
+// Resolve combinational paths first, then sample every storage element together.
+function settle(graph, tick, external = [], pending = []) {
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
+  const incoming = new Map(graph.wires.map((w) => [w.to + ':' + w.input, w]))
+  const result = new Map()
+  const visiting = new Set()
+  const sources = graph.nodes.filter((n) => n.type === 'Input')
+  function input(n, i) {
+    const wire = incoming.get(n.id + ':' + i)
+    if (!wire) return 0
+    if (wire.from === null) return null
+    return resolve(nodes.get(wire.from))[wire.output]
+  }
+  function resolve(n) {
+    if (result.has(n.id)) return result.get(n.id)
+    if (visiting.has(n.id)) return ports(n)[1].map(() => null)
+    visiting.add(n.id)
+    let out
+    if (n.type === 'Input' && external.length) out = [external[sources.indexOf(n)]]
+    else if (n.type === 'Input' || n.type === 'Constant') out = [n.value]
+    else if (n.type === 'Clock') out = [tick % 2]
+    else if (memoryTypes.includes(n.type) && n.type !== 'RAM') out = [n.q]
+    else {
+      const values = ports(n)[0].map((_, i) => input(n, i))
+      if (n.graph) {
+        const nested = settle(n.graph, tick, values, pending)
+        out = n.graph.nodes.filter((i) => i.type === 'Lamp').map((i) => nested.get(i.id)[0])
+      } else if (n.type === 'RAM') out = [values[0] === null ? null : n.ram[values[0] & 15]]
+      else out = gate(n.type, values)
+    }
+    visiting.delete(n.id)
+    result.set(n.id, out)
+    return out
+  }
+  graph.nodes.forEach(resolve)
+  for (const n of graph.nodes) {
+    n.inputs = ports(n)[0].map((_, i) => input(n, i))
+    n.outputs = result.get(n.id)
+    if (memoryTypes.includes(n.type)) pending.push(n)
+  }
+  return result
+}
+function simulate(graph, tick, advance = false) {
+  const pending = []
+  settle(graph, tick, [], pending)
+  if (advance) {
+    pending.forEach((n) => sample(n, n.inputs))
+    settle(graph, tick)
+  }
+}
+function reset(graph) {
+  for (const n of graph.nodes) {
+    n.q = 0
+    n.edge = 0
+    n.ram = Array(16).fill(0)
+    if (n.graph) reset(n.graph)
+  }
+}
+function addNode(graph, type, x, y, label = type, layer = 0) {
+  const n = {
+    id: graph.next++,
+    type,
+    x,
+    y,
+    label,
+    layer,
+    rotation: 0,
+    value: 0,
+    q: 0,
+    edge: 0,
+    ram: Array(16).fill(0),
+  }
+  if (type === 'Via') n.target = (layer + 1) % 3
+  if (!Object.hasOwn(catalog, type)) n.graph = structuredClone(graph.templates[type])
+  graph.nodes.push(n)
+  return n
+}
+function connect(graph, from, to, input = 0, output = 0) {
+  graph.wires = graph.wires.filter((w) => w.to !== to.id || w.input !== input)
+  graph.wires.push({ from: from.id, to: to.id, input, output })
+}
+function example(name) {
+  const graph = { nodes: [], wires: [], next: 1, templates: {}, name, tick: 0 }
+  const node = (...args) => addNode(graph, ...args)
+  const link = (...args) => connect(graph, ...args)
+  if (name === 'Blank') return graph
+  if (name === 'Counter') {
+    const counter = node('Counter', 0, 0)
+    link(node('Clock', -220, -90), counter)
+    link(node('Input', -220, 90, 'Reset'), counter, 1)
+    link(counter, node('Lamp', 220, 0, 'Count'))
+    return graph
+  }
+  const a = node('Input', -220, -90, name === 'SR latch' ? 'Set' : 'A')
+  const b = node('Input', -220, 90, name === 'SR latch' ? 'Reset' : 'B')
+  a.value = 1
+  if (name === 'SR latch' || name === 'AND gate') {
+    const middle = node(name === 'SR latch' ? 'Latch' : 'AND', 0, 0)
+    link(a, middle)
+    link(b, middle, 1)
+    link(middle, node('Lamp', 220, 0, 'Q'))
+    return graph
+  }
+  const xor = node('XOR', 0, -90)
+  const and = node('AND', 0, 90)
+  for (const n of [xor, and]) {
+    link(a, n)
+    link(b, n, 1)
+  }
+  if (name === 'Half adder') {
+    link(xor, node('Lamp', 220, -90, 'Sum'))
+    link(and, node('Lamp', 220, 90, 'Carry'))
+  } else {
+    a.x = b.x = -320
+    xor.x = and.x = -135
+    const carry = node('Input', -320, -240, 'Carry in')
+    const sum = node('XOR', 65, -140)
+    const extra = node('AND', 65, 0)
+    for (const n of [sum, extra]) {
+      link(carry, n)
+      link(xor, n, 1)
+    }
+    const or = node('OR', 245, 90)
+    link(and, or, 1)
+    link(extra, or)
+    link(sum, node('Lamp', 410, -140, 'Sum'))
+    link(or, node('Lamp', 410, 90, 'Carry'))
+  }
+  return graph
+}
+if (typeof module !== 'undefined') module.exports = { example, simulate, addNode, connect, gate, reset }

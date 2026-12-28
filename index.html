@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ARCANA · Runic Circuit Sandbox</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="logic.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 40 40" fill="none" stroke="currentColor">
+          <circle cx="20" cy="20" r="15" />
+          <path d="M20 1 37 31H3ZM20 9 30 27H10ZM20 1V38M9 16H31" />
+          <path fill="currentColor" d="M20 15 23 20 20 25 17 20Z" /></svg
+        >ARCANA
+      </div>
+      <div class="project"><select id="project" aria-label="Circuit"></select></div>
+      <div class="controls">
+        <button id="play" class="gold">▶ Run</button><button id="step" title="Advance one tick">Step</button
+        ><button id="reset" title="Reset clock and memory">Reset</button><span id="tick"></span>
+      </div>
+      <div class="actions">
+        <button id="open">Import</button><button id="save">Export</button
+        ><button id="help" title="Controls">?</button>
+      </div>
+      <input hidden type="file" id="file" accept=".json" />
+    </header>
+    <main>
+      <aside id="library">
+        <h2><span>✧</span> Rune library</h2>
+        <input id="search" type="search" placeholder="Search runes…" aria-label="Search runes" />
+        <div id="palette"></div>
+      </aside>
+      <section id="stage">
+        <svg id="board" aria-label="Circuit board">
+          <defs>
+            <radialGradient id="halo">
+              <stop stop-color="#26305a" stop-opacity=".52" />
+              <stop offset="1" stop-color="#121831" stop-opacity="0" />
+            </radialGradient>
+            <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+              <circle cx="1" cy="1" r="1" fill="#8292bb" opacity=".22" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#dots)" />
+          <g id="stars"></g>
+          <g id="world">
+            <g id="circle"></g>
+            <g id="wires"></g>
+            <g id="nodes"></g>
+            <g id="overlay"></g>
+          </g>
+        </svg>
+        <div id="tools">
+          <button id="pointer" title="Select (V)">↖</button><button id="pan" title="Pan (H)">✥</button><i></i
+          ><button id="undo" title="Undo (Ctrl+Z)">↶</button
+          ><button id="redo" title="Redo (Ctrl+Y)">↷</button>
+        </div>
+        <div id="zoom">
+          <button id="minus" title="Zoom out">−</button><button id="fit" title="Fit circuit"></button
+          ><button id="plus" title="Zoom in">+</button>
+        </div>
+        <div id="notice" role="status"></div>
+        <svg id="map" width="120" height="85" aria-label="Circuit overview"></svg>
+        <div id="legend">
+          <span class="high">● High</span><span class="low">● Low</span><span class="error">● Unknown</span>
+        </div>
+      </section>
+      <aside id="right">
+        <h2><span>◇</span> Inspector</h2>
+        <div id="inspector"></div>
+        <div id="layers">
+          <h2><span>◈</span> Layers</h2>
+          <div id="rows"></div>
+          <label><input type="checkbox" id="isolate" /> Isolate active layer</label>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      <span id="status"></span
+      ><span id="hint">Click an input to toggle it · Drag between ports to connect</span
+      ><span id="saved"></span>
+    </footer>
+    <dialog id="guide">
+      <h2>Working with runes</h2>
+      <p>
+        Click a library rune, then click the board to place it. You can also drag it directly. Move runes by
+        dragging. Click an input to toggle its signal.
+      </p>
+      <p>
+        Drag an output diamond onto an input circle, or click each in turn. A new wire replaces the previous
+        driver. Click a wire to select it. Use a Via to reach another layer.
+      </p>
+      <p>
+        Drag across empty space to select a group. Shift-click adds or removes a rune. Include Input and Lamp
+        runes to save a reusable formation. Their labels become the ports.
+      </p>
+      <p>
+        Step advances the clock once. Run repeats at two ticks per second. Storage samples on ticks. Reset
+        clears memory. X marks an unknown signal.
+      </p>
+      <p>
+        Scroll to zoom. Middle-drag or press H to pan. V selects, R rotates, Delete removes, Esc cancels. Use
+        Ctrl+C, Ctrl+V, Ctrl+Z and Ctrl+Y for copy, paste, undo and redo.
+      </p>
+      <p>Each circuit saves in this browser. Export a JSON file to keep a portable copy.</p>
+      <button class="gold" id="close">Close</button>
+    </dialog>
+  </body>
+</html>

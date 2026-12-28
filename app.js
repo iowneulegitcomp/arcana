@@ -1,0 +1,1091 @@
+'use strict'
+const $ = (id) => document.getElementById(id)
+const board = $('board')
+const colors = ['#f3ca81', '#69dafa', '#b995ff']
+const layerNames = ['Solar', 'Tidal', 'Astral']
+const groups = {
+  'Sources & outputs': ['Input', 'Lamp', 'Clock', 'Constant'],
+  'Logic gates': ['AND', 'OR', 'XOR', 'NOT', 'NAND', 'NOR', 'XNOR'],
+  Memory: memoryTypes,
+  Arithmetic: ['Add', 'Equal', 'Greater'],
+  Routing: ['Mux', 'Demux', 'Bus', 'Split', 'Via'],
+}
+const shapes = {
+  Input: 'M0 -13 9 0 0 13 -9 0ZM-14 0H14M0 -6V6',
+  Lamp: 'M0 -14 3 -4 13 0 3 4 0 14 -3 4 -13 0 -3 -4Z',
+  Clock: 'M-13 5H-7V-6H3V5H13M0 -13V-10M0 10V13',
+  Constant: 'M-9 -9H9V9H-9ZM0 -13V13M-13 0H13',
+  AND: 'M-11 7 0 -10 11 7M-7 7 0 -4 7 7M0 3V12',
+  OR: 'M-11 -7 0 10 11 -7M-7 -7 0 4 7 -7M0 -3V-12',
+  XOR: 'M-10 -10 10 10M10 -10 -10 10M-12 0 0 -7 12 0 0 7Z',
+  NOT: 'M-11 8 0 -10 11 8ZM0 -3V4M-4 12H4',
+  Latch: 'M-9 0V-5A9 9 0 0 1 9 -5V0M-10 0H10V11H-10ZM0 4V7',
+  FlipFlop: 'M-11 -6H10L5 -11M11 6H-10L-5 11',
+  Register: 'M-10 -10H10V10H-10ZM-4 -10V10M4 -10V10',
+  Counter: 'M-11 8H-4V1H3V-6H10M10 -6 6 -10M10 -6 6 -2',
+  RAM: 'M-10 -10H10V10H-10ZM-10 0H10M0 -10V10',
+  Add: 'M-10 0H10M0 -10V10',
+  Equal: 'M-10 -4H10M-10 4H10',
+  Greater: 'M-7 -10 8 0 -7 10',
+  Mux: 'M-10 -10 0 0 -10 10M0 0H10',
+  Demux: 'M10 -10 0 0 10 10M0 0H-10',
+  Bus: 'M-10 -6H10M-10 0H10M-10 6H10',
+  Split: 'M-10 0H0L10 -10M0 0 10 10M0 0H10',
+  Via: 'M-12 -5 0 -11 12 -5 0 1ZM-12 3 0 10 12 3',
+}
+function glyph(type) {
+  const inverted = ['NAND', 'NOR', 'XNOR'].includes(type)
+  const path = shapes[inverted ? type.slice(1) : type] || 'M-12 0 0 -12 12 0 0 12ZM-6 0 0 -6 6 0 0 6Z'
+  return (
+    '<g stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="' +
+    path +
+    '"/>' +
+    (inverted ? '<circle cy="14" r="2.5"/>' : '') +
+    '</g>'
+  )
+}
+const icon = (type) =>
+  '<svg viewBox="-18 -18 36 36"><circle r="16" stroke="currentColor" opacity=".45" fill="none"/>' +
+  glyph(type) +
+  '</svg>'
+const escapeText = (txt) =>
+  String(txt)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+const display = (v) => (v === null ? 'X' : v)
+const signal = (v) => (v === null ? 'error' : v ? 'high' : 'low')
+const value = (v) => '<span class="num ' + signal(v) + '">' + display(v) + '</span>'
+const byId = (id) => graph.nodes.find((n) => n.id === id)
+const key = 'arcana-v1'
+const examples = ['Half adder', 'Full adder', 'AND gate', 'SR latch', 'Counter', 'Blank']
+let projects = {}
+try {
+  projects = JSON.parse(localStorage.getItem(key)) || {}
+} catch {}
+let graph = projects.current || example('Half adder')
+let selected = graph.nodes
+  .filter((n) => n.type === 'XOR')
+  .slice(0, 1)
+  .map((n) => n.id)
+let active = 0,
+  tool = 'pointer',
+  placing = '',
+  drag = null,
+  wire = null,
+  selectedWire = null,
+  clip = null
+let samples = new Map()
+let undo = [],
+  redo = [],
+  timer = null,
+  scale = 1,
+  offset = { x: 0, y: 0 },
+  noticeTimer
+const visible = (n) => !$('isolate').checked || n.layer === active || n.target === active
+function message(text) {
+  $('notice').textContent = text
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => ($('notice').textContent = ''), 3000)
+}
+function save() {
+  projects.current = graph
+  projects[graph.name] = graph
+  try {
+    localStorage.setItem(key, JSON.stringify(projects))
+    $('saved').textContent = 'Saved locally'
+  } catch {
+    $('saved').textContent = 'Use Export to save'
+  }
+}
+function checkpoint(before = structuredClone(graph)) {
+  samples.clear()
+  undo.push(before)
+  if (undo.length > 60) undo.shift()
+  redo = []
+}
+function history(from, to) {
+  if (!from.length) return
+  pause()
+  to.push(graph)
+  graph = from.pop()
+  samples.clear()
+  selected = []
+  cancel()
+  palette()
+  render()
+}
+function pause() {
+  clearInterval(timer)
+  timer = null
+  $('play').textContent = '▶ Run'
+}
+function step() {
+  if (drag) return
+  graph.tick++
+  simulate(graph, graph.tick, true)
+  for (const n of graph.nodes) {
+    const history = samples.get(n.id) || []
+    history.push(n.outputs.slice())
+    samples.set(n.id, history.slice(-16))
+  }
+  render()
+}
+function load(next) {
+  pause()
+  graph = next
+  samples.clear()
+  active = 0
+  selected = graph.nodes
+    .filter((n) => n.type === 'XOR')
+    .slice(0, 1)
+    .map((n) => n.id)
+  undo = []
+  redo = []
+  cancel()
+  palette()
+  fit()
+  render()
+}
+function palette() {
+  const query = $('search').value.toLowerCase()
+  $('palette').innerHTML =
+    Object.entries({ ...groups, Formations: Object.keys(graph.templates) })
+      .map(([title, types]) => {
+        const matching = types.filter((type) => type.toLowerCase().includes(query))
+        if (!matching.length) return ''
+        return (
+          '<h3>' +
+          title +
+          '</h3><div class="grid">' +
+          matching
+            .map(
+              (type) =>
+                '<button class="tile" draggable="true" data-type="' +
+                escapeText(type) +
+                '" title="' +
+                escapeText(catalog[type]?.[2] || type) +
+                '">' +
+                icon(type) +
+                escapeText(type) +
+                '</button>',
+            )
+            .join('') +
+          '</div>'
+        )
+      })
+      .join('') || '<p>No matching runes</p>'
+  for (const button of $('palette').querySelectorAll('button')) {
+    button.onclick = () => {
+      cancel()
+      tool = 'pointer'
+      placing = button.dataset.type
+      message('Click the board to place ' + placing)
+      draw()
+    }
+    button.ondragstart = (e) => e.dataTransfer.setData('text/plain', button.dataset.type)
+  }
+}
+function decorate() {
+  let stars = '',
+    marks = ''
+  for (let i = 0; i < 310; i++) {
+    const x = (i * 73.913) % 100,
+      y = (i * i * 17.319) % 100
+    stars +=
+      '<circle cx="' +
+      x +
+      '%" cy="' +
+      y +
+      '%" r="' +
+      (i % 7 === 0 ? 1.3 : 0.7) +
+      '" fill="#b9c8ff" opacity="' +
+      (0.15 + (i % 5) * 0.07) +
+      '"/>'
+  }
+  $('stars').innerHTML = stars
+  for (let i = 0; i < 144; i++) {
+    const long = i % 6 === 0
+    marks += '<g transform="rotate(' + i * 2.5 + ')"><path d="M0 -302V-' + (long ? 290 : 297) + '"/>'
+    if (long) marks += '<path d="M0 -314 3 -309 0 -304 -3 -309Z" fill="currentColor"/>'
+    if (i % 18 === 0) marks += '<path d="M0 -327 5 -316 0 -305 -5 -316Z"/>'
+    marks += '</g>'
+  }
+  $('circle').innerHTML =
+    '<circle r="364" fill="url(#halo)"/><g fill="none" stroke="currentColor" color="#bda271" opacity=".38">' +
+    marks +
+    [315, 305, 287, 279, 235, 180, 112, 104]
+      .map((r) => '<circle r="' + r + '" ' + (r === 235 ? 'stroke-dasharray="3 6"' : '') + '/>')
+      .join('') +
+    '<g opacity=".48"><path d="M0 -279 242 139 -242 139ZM0 279 -242 -139 242 -139Z"/><path d="M0 -287V287M-287 0H287" stroke-dasharray="4 8"/></g></g>'
+}
+function overview() {
+  const map = $('map')
+  const items = graph.nodes.filter(visible)
+  const width = board.clientWidth / scale,
+    height = board.clientHeight / scale
+  const left = -width / 2 - offset.x / scale,
+    top = -height / 2 - offset.y / scale
+  const xs = items.map((n) => n.x),
+    ys = items.map((n) => n.y)
+  const minX = Math.min(left, ...xs.map((x) => x - 50)),
+    minY = Math.min(top, ...ys.map((y) => y - 50))
+  const maxX = Math.max(left + width, ...xs.map((x) => x + 50)),
+    maxY = Math.max(top + height, ...ys.map((y) => y + 50))
+  const hidden = board.clientWidth < 420 || (maxX - minX <= width + 0.001 && maxY - minY <= height + 0.001)
+  map.style.display = hidden ? 'none' : 'block'
+  if (hidden) return
+  const factor = Math.min(110 / (maxX - minX), 75 / (maxY - minY))
+  const x = (coord) => 5 + (coord - minX) * factor,
+    y = (coord) => 5 + (coord - minY) * factor
+  map.innerHTML =
+    '<rect x="' +
+    x(left) +
+    '" y="' +
+    y(top) +
+    '" width="' +
+    width * factor +
+    '" height="' +
+    height * factor +
+    '" fill="#ffffff09" stroke="#8892aa"/>' +
+    items
+      .map((n) => '<circle cx="' + x(n.x) + '" cy="' + y(n.y) + '" r="2.3" fill="' + colors[n.layer] + '"/>')
+      .join('')
+  map.onclick = (e) => {
+    const rect = map.getBoundingClientRect()
+    offset = {
+      x: -(minX + (e.clientX - rect.left - 5) / factor) * scale,
+      y: -(minY + (e.clientY - rect.top - 5) / factor) * scale,
+    }
+    transform()
+  }
+}
+function transform() {
+  overview()
+  $('world').setAttribute(
+    'transform',
+    'translate(' +
+      (board.clientWidth / 2 + offset.x) +
+      ' ' +
+      (board.clientHeight / 2 + offset.y) +
+      ') scale(' +
+      scale +
+      ')',
+  )
+  $('fit').textContent = Math.round(scale * 100) + '%'
+  board.classList.toggle('tiny', scale < 0.55)
+}
+function fit() {
+  const xs = graph.nodes.map((n) => n.x),
+    ys = graph.nodes.map((n) => n.y)
+  const left = Math.min(-310, ...xs.map((x) => x - 70)),
+    right = Math.max(310, ...xs.map((x) => x + 70))
+  const top = Math.min(-310, ...ys.map((y) => y - 80)),
+    bottom = Math.max(310, ...ys.map((y) => y + 80))
+  scale = Math.max(
+    0.15,
+    Math.min(1.35, (board.clientWidth - 26) / (right - left), (board.clientHeight - 100) / (bottom - top)),
+  )
+  offset = { x: (-(left + right) * scale) / 2, y: (-(top + bottom) * scale) / 2 }
+  transform()
+}
+function zoom(factor, x = 0, y = 0) {
+  const next = Math.max(0.15, Math.min(3, scale * factor))
+  offset = { x: x + ((offset.x - x) * next) / scale, y: y + ((offset.y - y) * next) / scale }
+  scale = next
+  transform()
+}
+function point(e) {
+  const box = board.getBoundingClientRect()
+  return {
+    x: (e.clientX - box.left - box.width / 2 - offset.x) / scale,
+    y: (e.clientY - box.top - box.height / 2 - offset.y) / scale,
+  }
+}
+function port(n, side, index) {
+  const count = ports(n)[side].length
+  const y = (index - (count - 1) / 2) * 17
+  const x = (side ? 1 : -1) * Math.sqrt(43 ** 2 - y ** 2)
+  const angle = (n.rotation * Math.PI) / 2
+  return {
+    x: n.x + x * Math.cos(angle) - y * Math.sin(angle),
+    y: n.y + y * Math.cos(angle) + x * Math.sin(angle),
+  }
+}
+function trace(a, b) {
+  const middle = (a.x + b.x) / 2
+  if (Math.abs(b.x - a.x) < 25)
+    return (
+      'M' +
+      a.x +
+      ' ' +
+      a.y +
+      ' C' +
+      (a.x + 65) +
+      ' ' +
+      a.y +
+      ' ' +
+      (b.x + 65) +
+      ' ' +
+      b.y +
+      ' ' +
+      b.x +
+      ' ' +
+      b.y
+    )
+  return 'M' + a.x + ' ' + a.y + ' C' + middle + ' ' + a.y + ' ' + middle + ' ' + b.y + ' ' + b.x + ' ' + b.y
+}
+function drawWire(w, i) {
+  const n = byId(w.from),
+    dest = byId(w.to)
+  if (!visible(n) || !visible(dest) || ($('isolate').checked && dest.layer !== active)) return ''
+  const d = trace(port(n, 1, w.output), port(dest, 0, w.input))
+  const v = n.outputs[w.output]
+  const color = v === null ? '#ff8195' : v ? '#ffce75' : '#56c9ef'
+  const path = '<path d="' + d + '" fill="none" stroke-linecap="round" '
+  return (
+    '<g class="wire" data-wire="' +
+    i +
+    '">' +
+    path +
+    'stroke="#0c1124" stroke-width="8"/>' +
+    path +
+    'class="trace" stroke="' +
+    color +
+    '" stroke-width="' +
+    (w === selectedWire ? 5 : 2.4) +
+    '" style="filter:drop-shadow(0 0 4px ' +
+    color +
+    '88)"/>' +
+    (v ? path + 'stroke="#fff3d1" stroke-width="3" stroke-dasharray="3 51" class="flow"/>' : '') +
+    path +
+    'stroke="transparent" stroke-width="14"/></g>'
+  )
+}
+function drawNode(n) {
+  const outputs = n.outputs
+  const v = outputs.includes(null) ? null : outputs.find(Boolean) || 0
+  const color = v === null ? '#ff8195' : v ? '#ffd385' : '#79dcff'
+  const selectedRing = selected.includes(n.id)
+    ? '<circle r="51" fill="none" stroke="#fff2cf" stroke-dasharray="5 4" stroke-width="1.5"/>'
+    : ''
+  const sockets = ports(n)
+    .slice(0, 2)
+    .map((list, side) =>
+      list
+        .map((label, i) => {
+          const at = port(n, side, i)
+          const val = side ? n.outputs[i] : n.inputs[i]
+          const tint = val === null ? '#ff8195' : val ? '#ffce75' : '#68dbff'
+          return (
+            '<g transform="translate(' +
+            (at.x - n.x) +
+            ' ' +
+            (at.y - n.y) +
+            ')" class="port" data-side="' +
+            side +
+            '" data-index="' +
+            i +
+            '"><title>' +
+            escapeText(label) +
+            ' = ' +
+            display(val) +
+            '</title><circle r="10" fill="transparent"/>' +
+            (side ? '<path d="M-6 0 0 -6 6 0 0 6Z"' : '<circle r="5"') +
+            ' stroke="' +
+            tint +
+            '" fill="' +
+            (val ? tint : '#0e1429') +
+            '" stroke-width="2"/></g>'
+          )
+        })
+        .join(''),
+    )
+    .join('')
+  const label = escapeText(n.label)
+  return (
+    '<g class="rune" data-id="' +
+    n.id +
+    '" transform="translate(' +
+    n.x +
+    ' ' +
+    n.y +
+    ')" color="' +
+    color +
+    '">' +
+    selectedRing +
+    '<circle r="43" fill="#11172a" stroke="' +
+    colors[n.layer] +
+    '" stroke-opacity=".62" stroke-width="1.5"/>' +
+    '<circle r="37" fill="currentColor" fill-opacity=".07" stroke="currentColor" style="filter:drop-shadow(0 0 7px ' +
+    color +
+    '88)"/>' +
+    '<circle r="32" stroke="currentColor" stroke-dasharray="2 5" opacity=".5" fill="none"/>' +
+    '<g transform="rotate(' +
+    n.rotation * 90 +
+    ') scale(1.85)" style="filter:drop-shadow(0 0 3px ' +
+    color +
+    'aa)">' +
+    glyph(n.type) +
+    '</g>' +
+    sockets +
+    '<g class="caption" pointer-events="none" text-anchor="middle" font-size="15" font-weight="600"><text y="68" fill="#e6eaf7" stroke="#0d1223" stroke-width="5" paint-order="stroke">' +
+    label +
+    '</text>' +
+    '<text y="-55" font-size="14" fill="currentColor" stroke="#0d1223" stroke-width="4" paint-order="stroke">' +
+    outputs.map(display).join(' · ') +
+    '</text></g></g>'
+  )
+}
+function draw() {
+  overview()
+  $('wires').innerHTML = graph.wires.map(drawWire).join('')
+  $('nodes').innerHTML = graph.nodes.filter(visible).map(drawNode).join('')
+  for (const id of ['pointer', 'pan']) $(id).classList.toggle('chosen', tool === id && !placing)
+  $('undo').disabled = !undo.length
+  $('redo').disabled = !redo.length
+  board.style.cursor = placing ? 'crosshair' : tool === 'pan' ? 'grab' : 'default'
+  for (const b of $('palette').querySelectorAll('button'))
+    b.classList.toggle('chosen', b.dataset.type === placing)
+}
+function truth(n) {
+  if (!groups['Logic gates'].includes(n.type)) return ''
+  const count = n.inputs.length
+  let html =
+    '<h3>Truth table</h3><table><tr>' +
+    [...ports(n)[0], 'Out'].map((k) => '<th>' + k + '</th>').join('') +
+    '</tr>'
+  for (let i = 0; i < 2 ** count; i++) {
+    const row = count === 1 ? [i] : [i >> 1, i & 1]
+    const live = row.every((v, j) => v === binary(n.inputs[j]))
+    html +=
+      '<tr class="' +
+      (live ? 'live' : '') +
+      '">' +
+      [...row, ...gate(n.type, row)].map((v) => '<td>' + v + '</td>').join('') +
+      '</tr>'
+  }
+  return html + '</table>'
+}
+function waveform(n) {
+  const history = samples.get(n.id)
+  if (!history?.length) return ''
+  const names = ports(n)[1]
+  return (
+    '<h3>Recent ticks</h3>' +
+    n.outputs
+      .map((_, i) => {
+        const bars = history
+          .map((row, j) => {
+            const v = row[i],
+              x = j * 12
+            const y = v === null ? 16 : 30 - v * 1.8
+            const color = v === null ? '#ff8195' : v ? '#ffce75' : '#56c9ef'
+            return (
+              '<path d="M' +
+              x +
+              ' ' +
+              y +
+              ' h12" stroke="' +
+              color +
+              '" stroke-width="2"><title>Tick ' +
+              (graph.tick - history.length + j + 1) +
+              ' = ' +
+              display(v) +
+              '</title></path>'
+            )
+          })
+          .join('')
+        return (
+          '<div class="line">' +
+          escapeText(names[i] || 'Lamp') +
+          '</div><svg viewBox="0 0 192 36" width="100%" style="background:#0b1020">' +
+          bars +
+          '</svg>'
+        )
+      })
+      .join('')
+  )
+}
+function inspect() {
+  const panel = $('inspector')
+  if (panel.contains(document.activeElement) && document.activeElement.matches('input,select')) return
+  if (selectedWire) {
+    const from = byId(selectedWire.from),
+      to = byId(selectedWire.to)
+    panel.innerHTML =
+      '<div class="title">Connection</div><p>' +
+      escapeText(from.label) +
+      ' → ' +
+      escapeText(to.label) +
+      '</p><div class="line">Signal ' +
+      value(from.outputs[selectedWire.output]) +
+      '</div><button id="remove">Disconnect</button>'
+  } else if (!selected.length) {
+    panel.innerHTML = '<p>Select a rune to inspect its signals. Drag across the board to select a group.</p>'
+  } else if (selected.length > 1) {
+    panel.innerHTML =
+      '<div class="title">' +
+      selected.length +
+      ' runes</div><p>Include Input and Lamp runes to define the ports of a reusable formation.</p><button id="group">Save formation</button> <button id="remove">Delete</button>'
+    $('group').onclick = formation
+  } else {
+    const n = byId(selected[0])
+    const [inputs, outputs, description] = ports(n)
+    const rows = (names, values) =>
+      names.map((label, i) => '<div class="line">' + escapeText(label) + value(values[i]) + '</div>').join('')
+    panel.innerHTML =
+      '<div class="title">' +
+      icon(n.type) +
+      escapeText(n.type) +
+      '</div><p>' +
+      description +
+      '</p>' +
+      '<div class="line">Label<input id="label" maxlength="20" value="' +
+      escapeText(n.label) +
+      '"></div>' +
+      (n.type === 'Via'
+        ? '<div class="line">To layer<select id="target">' +
+          layerNames
+            .map((name, i) => (i === n.layer ? '' : '<option value="' + i + '">' + name + '</option>'))
+            .join('') +
+          '</select></div>'
+        : '') +
+      (n.type === 'Constant'
+        ? '<div class="line">Value<input id="constant" type="number" min="0" max="15" value="' +
+          n.value +
+          '"></div>'
+        : '') +
+      (inputs.length ? '<h3>Inputs</h3>' + rows(inputs, n.inputs) : '') +
+      (outputs.length ? '<h3>Outputs</h3>' + rows(outputs, n.outputs) : '') +
+      (n.type === 'Input' ? '<button id="toggle">Toggle input</button>' : '') +
+      truth(n) +
+      waveform(n) +
+      '<h3>Actions</h3><button id="rotate">Rotate</button> <button id="remove">Delete</button>' +
+      (n.graph ? '<p><button id="inside">View formation</button></p>' : '')
+    if (n.graph)
+      $('inside').onclick = () => {
+        const dialog = document.createElement('dialog')
+        dialog.innerHTML =
+          '<h2>' +
+          escapeText(n.type) +
+          '</h2>' +
+          n.graph.nodes
+            .map(
+              (i) =>
+                '<div class="line">' + escapeText(i.label) + ' ' + i.outputs.map(value).join(' ') + '</div>',
+            )
+            .join('') +
+          '<h3>Connections</h3>' +
+          n.graph.wires
+            .map((w) => {
+              const source = n.graph.nodes.find((i) => i.id === w.from),
+                dest = n.graph.nodes.find((i) => i.id === w.to)
+              return (
+                '<p>' +
+                escapeText(
+                  source.label +
+                    ' / ' +
+                    ports(source)[1][w.output] +
+                    ' → ' +
+                    dest.label +
+                    ' / ' +
+                    ports(dest)[0][w.input],
+                ) +
+                '</p>'
+              )
+            })
+            .join('') +
+          '<button>Close</button>'
+        document.body.append(dialog)
+        dialog.querySelector('button').onclick = () => dialog.close()
+        dialog.onclose = () => dialog.remove()
+        dialog.showModal()
+      }
+    $('label').onchange = (e) => {
+      checkpoint()
+      n.label = e.target.value.trim() || n.type
+      render()
+    }
+    if ($('constant'))
+      $('constant').onchange = (e) => {
+        checkpoint()
+        n.value = Math.min(15, Math.max(0, Math.floor(Number(e.target.value))))
+        e.target.value = n.value
+        render()
+      }
+    if ($('target')) {
+      $('target').value = n.target
+      $('target').onchange = (e) => {
+        checkpoint()
+        n.target = Number(e.target.value)
+        graph.wires = graph.wires.filter((w) => w.from !== n.id || byId(w.to).layer === n.target)
+        render()
+      }
+    }
+    if ($('toggle')) $('toggle').onclick = () => toggle(n)
+    $('rotate').onclick = rotate
+  }
+  if ($('remove')) $('remove').onclick = remove
+}
+function render() {
+  simulate(graph, graph.tick)
+  draw()
+  inspect()
+  $('tick').textContent = 'Tick ' + graph.tick
+  $('status').textContent = graph.nodes.length + ' runes  /  ' + graph.wires.length + ' wires'
+  $('rows').innerHTML = layerNames
+    .map(
+      (name, i) =>
+        '<button class="row ' +
+        (active === i ? 'chosen' : '') +
+        '" data-layer="' +
+        i +
+        '"><b style="color:' +
+        colors[i] +
+        '">◈</b> ' +
+        name +
+        '<span>' +
+        graph.nodes.filter((n) => n.layer === i).length +
+        '</span></button>',
+    )
+    .join('')
+  $('project').innerHTML = [
+    ...new Set([...examples, ...Object.keys(projects).filter((k) => k !== 'current')]),
+  ]
+    .map((name) => '<option>' + escapeText(name) + '</option>')
+    .join('')
+  $('project').value = graph.name
+  save()
+}
+function formation() {
+  const block = copy()
+  const inputs = block.nodes.filter((n) => n.type === 'Input')
+  const outputs = block.nodes.filter((n) => n.type === 'Lamp')
+  if (!inputs.length || !outputs.length || inputs.length > 4 || outputs.length > 4)
+    return message('Select 1–4 inputs and 1–4 lamps')
+  if (block.wires.some((w) => inputs.some((n) => n.id === w.to))) return message('Inputs must be sources')
+  const name = prompt('Formation name')?.trim()
+  if (!name) return
+  if (!/^[a-z][a-z0-9 _-]{0,17}$/i.test(name) || name in catalog || name in graph.templates)
+    return message('Choose a unique name of up to 18 characters')
+  checkpoint()
+  reset(block)
+  graph.templates[name] = block
+  palette()
+  placing = name
+  message('Click the board to place ' + name)
+  render()
+}
+function copy() {
+  return structuredClone({
+    nodes: graph.nodes.filter((n) => selected.includes(n.id)),
+    wires: graph.wires.filter((w) => selected.includes(w.from) && selected.includes(w.to)),
+  })
+}
+function paste() {
+  if (!clip?.nodes.length) return
+  const block = structuredClone(clip)
+  let delta = 110
+  while (block.nodes.some((n) => collision(n.x + delta, n.y, n.layer))) delta += 110
+  checkpoint()
+  const map = new Map()
+  for (const n of block.nodes) {
+    map.set(n.id, graph.next)
+    n.id = graph.next++
+    n.x += delta
+    graph.nodes.push(n)
+  }
+  for (const w of block.wires) graph.wires.push({ ...w, from: map.get(w.from), to: map.get(w.to) })
+  selected = block.nodes.map((n) => n.id)
+  selectedWire = null
+  fit()
+  render()
+}
+function collision(x, y, layer, ignore = []) {
+  return graph.nodes.some(
+    (n) => !ignore.includes(n.id) && n.layer === layer && Math.hypot(x - n.x, y - n.y) < 100,
+  )
+}
+function place(type, at) {
+  if (!Object.hasOwn(catalog, type) && !Object.hasOwn(graph.templates, type)) return
+  const radius = Math.hypot(at.x, at.y)
+  const ring = [112, 180, 235, 279, 315].find((r) => Math.abs(r - radius) < 8)
+  const angle = (Math.round((Math.atan2(at.y, at.x) * 12) / Math.PI) * Math.PI) / 12
+  const x = ring ? Math.round(ring * Math.cos(angle)) : Math.round(at.x / 10) * 10
+  const y = ring ? Math.round(ring * Math.sin(angle)) : Math.round(at.y / 10) * 10
+  if (collision(x, y, active)) return message('Leave space between runes')
+  checkpoint()
+  selected = [addNode(graph, type, x, y, type, active).id]
+  cancel()
+  render()
+}
+function remove() {
+  if (!selected.length && !selectedWire) return
+  checkpoint()
+  graph.nodes = graph.nodes.filter((n) => !selected.includes(n.id))
+  graph.wires = graph.wires.filter(
+    (w) => w !== selectedWire && !selected.includes(w.from) && !selected.includes(w.to),
+  )
+  selected = []
+  cancel()
+  render()
+}
+function rotate() {
+  if (!selected.length) return
+  checkpoint()
+  for (const id of selected) byId(id).rotation = (byId(id).rotation + 1) % 4
+  render()
+}
+function toggle(n) {
+  checkpoint()
+  n.value = 1 - n.value
+  render()
+}
+function cancel() {
+  drag = null
+  wire = null
+  placing = ''
+  selectedWire = null
+  $('overlay').innerHTML = ''
+  $('notice').textContent = ''
+}
+function socket(target) {
+  const p = target.closest('.port')
+  if (!p) return null
+  const n = byId(Number(p.closest('.rune').dataset.id))
+  return { n, side: Number(p.dataset.side), index: Number(p.dataset.index) }
+}
+function finishWire(end) {
+  if (!end || end.side === wire.side) return false
+  const [out, input] = wire.side ? [wire, end] : [end, wire]
+  if ((out.n.target ?? out.n.layer) !== input.n.layer) {
+    cancel()
+    message('Use a Via to connect layers')
+    return true
+  }
+  checkpoint()
+  connect(graph, out.n, input.n, input.index, out.index)
+  cancel()
+  render()
+  return true
+}
+board.onpointerdown = (e) => {
+  if (e.button === 2) return
+  const at = point(e)
+  if (placing) return place(placing, at)
+  const hit = e.target.closest('.rune')
+  const link = e.target.closest('.wire')
+  const p = socket(e.target)
+  if (tool === 'pan' || e.button === 1) {
+    drag = { kind: 'pan', x: e.clientX - offset.x, y: e.clientY - offset.y }
+  } else if (p) {
+    if (wire && finishWire(p)) return
+    wire = p
+    drag = { kind: 'wire', at }
+  } else {
+    cancel()
+    if (link) {
+      selected = []
+      selectedWire = graph.wires[link.dataset.wire]
+    } else if (hit) {
+      const id = Number(hit.dataset.id)
+      if (e.shiftKey) {
+        selected = selected.includes(id) ? selected.filter((i) => i !== id) : [...selected, id]
+      } else {
+        if (!selected.includes(id)) selected = [id]
+        drag = { kind: 'move', at, before: structuredClone(graph), id }
+      }
+    } else {
+      selected = []
+      drag = { kind: 'box', at }
+    }
+    draw()
+    inspect()
+  }
+  if (drag) board.setPointerCapture(e.pointerId)
+}
+board.onpointermove = (e) => {
+  const at = point(e)
+  if (wire) {
+    const start = port(wire.n, wire.side, wire.index)
+    $('overlay').innerHTML =
+      '<path d="' +
+      trace(start, at) +
+      '" stroke="#ffe7ae" stroke-width="2" fill="none" stroke-dasharray="5 5" pointer-events="none"/>'
+  }
+  if (!drag) return
+  if (drag.kind === 'pan') {
+    offset = { x: e.clientX - drag.x, y: e.clientY - drag.y }
+    transform()
+    return
+  }
+  const dx = at.x - drag.at.x,
+    dy = at.y - drag.at.y
+  if (Math.hypot(dx, dy) > 4) drag.moved = true
+  if (drag.kind === 'move' && drag.moved) {
+    const moving = drag.before.nodes.filter((n) => selected.includes(n.id))
+    const x = Math.round(dx / 10) * 10,
+      y = Math.round(dy / 10) * 10
+    if (moving.some((n) => collision(n.x + x, n.y + y, n.layer, selected))) return
+    for (const n of moving) {
+      byId(n.id).x = n.x + x
+      byId(n.id).y = n.y + y
+    }
+    draw()
+  }
+  if (drag.kind === 'box') {
+    const x = Math.min(at.x, drag.at.x),
+      y = Math.min(at.y, drag.at.y)
+    $('overlay').innerHTML =
+      '<rect x="' +
+      x +
+      '" y="' +
+      y +
+      '" width="' +
+      Math.abs(dx) +
+      '" height="' +
+      Math.abs(dy) +
+      '" fill="#f6c57922" stroke="#f6c579"/>'
+    selected = graph.nodes
+      .filter((n) => visible(n) && n.x >= x && n.x <= x + Math.abs(dx) && n.y >= y && n.y <= y + Math.abs(dy))
+      .map((n) => n.id)
+    draw()
+  }
+}
+board.onpointerup = (e) => {
+  if (!drag) return
+  const action = drag
+  drag = null
+  if (action.kind === 'wire') {
+    const end = socket(document.elementFromPoint(e.clientX, e.clientY) || board)
+    if (end && end.side !== wire.side) finishWire(end)
+    else if (action.moved) cancel()
+    else message('Choose the other port')
+    return
+  }
+  $('overlay').innerHTML = ''
+  if (action.kind === 'move') {
+    if (
+      action.moved &&
+      selected.some((id) => {
+        const n = byId(id),
+          old = action.before.nodes.find((i) => i.id === id)
+        return n.x !== old.x || n.y !== old.y
+      })
+    )
+      checkpoint(action.before)
+    else if (!action.moved && byId(action.id).type === 'Input') return toggle(byId(action.id))
+  }
+  render()
+}
+board.onpointercancel = () => {
+  drag = null
+  cancel()
+  render()
+}
+board.ondragover = (e) => e.preventDefault()
+board.ondrop = (e) => {
+  e.preventDefault()
+  place(e.dataTransfer.getData('text/plain'), point(e))
+}
+board.onwheel = (e) => {
+  e.preventDefault()
+  const box = board.getBoundingClientRect()
+  zoom(
+    e.deltaY < 0 ? 1.12 : 1 / 1.12,
+    e.clientX - box.left - box.width / 2,
+    e.clientY - box.top - box.height / 2,
+  )
+}
+$('rows').onclick = (e) => {
+  const row = e.target.closest('button')
+  if (!row) return
+  active = Number(row.dataset.layer)
+  selected = selected.filter((id) => visible(byId(id)))
+  selectedWire = null
+  render()
+}
+$('isolate').onchange = () => {
+  selected = selected.filter((id) => visible(byId(id)))
+  selectedWire = null
+  render()
+}
+$('search').oninput = palette
+$('project').onchange = (e) => load(projects[e.target.value] || example(e.target.value))
+$('play').onclick = () => {
+  if (timer) return pause()
+  timer = setInterval(step, 500)
+  $('play').textContent = 'Ⅱ Pause'
+}
+$('step').onclick = () => {
+  pause()
+  step()
+}
+$('reset').onclick = () => {
+  pause()
+  samples.clear()
+  graph.tick = 0
+  reset(graph)
+  render()
+}
+$('undo').onclick = () => history(undo, redo)
+$('redo').onclick = () => history(redo, undo)
+$('fit').onclick = fit
+$('plus').onclick = () => zoom(1.2)
+$('minus').onclick = () => zoom(1 / 1.2)
+for (const id of ['pointer', 'pan'])
+  $(id).onclick = () => {
+    cancel()
+    tool = id
+    draw()
+  }
+$('help').onclick = () => $('guide').showModal()
+$('close').onclick = () => $('guide').close()
+$('save').onclick = () => {
+  const link = document.createElement('a')
+  link.download = graph.name + '.json'
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(graph, null, 2)], { type: 'application/json' }))
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+$('open').onclick = () => $('file').click()
+$('file').onchange = async (e) => {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const next = JSON.parse(await file.text())
+    validate(next)
+    const base = next.name.slice(0, 55)
+    let i = 1
+    while (next.name in projects || examples.includes(next.name)) next.name = base + ' ' + i++
+    load(next)
+  } catch {
+    message('Invalid ARCANA circuit')
+  }
+}
+document.onkeydown = (e) => {
+  if (e.target.matches('input,select') || document.querySelector('dialog[open]')) return
+  const shortcuts = {
+    z: $('undo').onclick,
+    y: $('redo').onclick,
+    c: () => {
+      clip = copy()
+    },
+    v: paste,
+  }
+  const commands = {
+    Delete: remove,
+    Backspace: remove,
+    r: rotate,
+    h: $('pan').onclick,
+    v: $('pointer').onclick,
+    Escape: () => {
+      cancel()
+      draw()
+    },
+  }
+  const action = e.ctrlKey || e.metaKey ? shortcuts[e.key.toLowerCase()] : commands[e.key]
+  if (action) {
+    e.preventDefault()
+    action()
+  }
+}
+decorate()
+palette()
+fit()
+render()
+window.onresize = fit
+
+function validate(root) {
+  const integer = (v, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(v) && v >= 0 && v <= max
+  const word = (v) => v === null || integer(v, 15)
+  const validName = (v) =>
+    typeof v === 'string' &&
+    v.length > 0 &&
+    v.length <= 64 &&
+    !Object.hasOwn(Object.prototype, v) &&
+    v !== 'current'
+  let count = 0
+  function check(g, depth) {
+    if (depth > 12 || !Array.isArray(g.nodes) || !Array.isArray(g.wires) || (count += g.nodes.length) > 4000)
+      throw Error()
+    const nodes = new Map()
+    for (const n of g.nodes) {
+      if (
+        !integer(n.id) ||
+        nodes.has(n.id) ||
+        !validName(n.type) ||
+        typeof n.label !== 'string' ||
+        n.label.length > 20 ||
+        !Number.isFinite(n.x) ||
+        !Number.isFinite(n.y) ||
+        Math.abs(n.x) > 1e6 ||
+        Math.abs(n.y) > 1e6 ||
+        !integer(n.layer, 2) ||
+        !integer(n.rotation, 3) ||
+        !word(n.value) ||
+        !word(n.q) ||
+        !word(n.edge) ||
+        !Array.isArray(n.ram) ||
+        n.ram.length !== 16 ||
+        !n.ram.every(word)
+      )
+        throw Error()
+      if (n.type === 'Via' ? !integer(n.target, 2) || n.target === n.layer : n.target !== undefined)
+        throw Error()
+      if (Object.hasOwn(catalog, n.type)) {
+        if (n.graph || (n.type === 'Input' && !integer(n.value, 1))) throw Error()
+      } else {
+        check(n.graph, depth + 1)
+        if (
+          ports(n)
+            .slice(0, 2)
+            .some((list) => !list.length || list.length > 4)
+        )
+          throw Error()
+      }
+      nodes.set(n.id, n)
+    }
+    const driven = new Set()
+    for (const w of g.wires) {
+      const from = nodes.get(w.from),
+        to = nodes.get(w.to)
+      const destination = w.to + ':' + w.input
+      if (
+        !from ||
+        !to ||
+        !integer(w.input, ports(to)[0].length - 1) ||
+        !integer(w.output, ports(from)[1].length - 1) ||
+        driven.has(destination) ||
+        (from.target ?? from.layer) !== to.layer
+      )
+        throw Error()
+      driven.add(destination)
+    }
+  }
+  if (
+    !validName(root.name) ||
+    !integer(root.tick) ||
+    !integer(root.next) ||
+    !root.templates ||
+    Array.isArray(root.templates) ||
+    typeof root.templates !== 'object'
+  )
+    throw Error()
+  check(root, 0)
+  if (root.nodes.some((n) => n.id >= root.next)) throw Error()
+  for (const [name, block] of Object.entries(root.templates)) {
+    if (!validName(name) || name in catalog) throw Error()
+    check(block, 1)
+    if (
+      ports({ graph: block })
+        .slice(0, 2)
+        .some((list) => !list.length || list.length > 4)
+    )
+      throw Error()
+  }
+  simulate(root, root.tick)
+}
