@@ -3,13 +3,13 @@
 }
 :root {
   color-scheme: dark;
-  --gold: #edbd7e;
-  --paper: #edebe3;
-  --muted: #abb6b5;
-  --line: #3a4444;
-  --panel: #202829;
-  --inset: #151d1e;
-  --cyan: #8acece;
+  --gold: #f5d18a;
+  --paper: #f3efe6;
+  --muted: #aab7d0;
+  --line: #26334d;
+  --panel: #10182a;
+  --inset: #080e1b;
+  --cyan: #6ce5ed;
   --mono: Consolas, 'Courier New', monospace;
 }
 body {
@@ -42,7 +42,7 @@ footer,
 header,
 footer {
   padding: 0 16px;
-  background: #1b2223;
+  background: #0c1423;
   border-bottom: 1px solid var(--line);
 }
 .brand {
@@ -64,8 +64,8 @@ select,
 input {
   font: inherit;
   color: inherit;
-  border: 1px solid #475150;
-  background: #293233;
+  border: 1px solid #34405b;
+  background: #172339;
   padding: 6px 11px;
   border-radius: 3px;
 }
@@ -77,7 +77,7 @@ button:hover,
 select:hover,
 .chosen {
   color: var(--gold);
-  background: #343d3b;
+  background: #202d45;
   border-color: #83765c;
 }
 button:disabled {
@@ -141,7 +141,7 @@ aside {
   padding: 17px 16px;
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: #53605f transparent;
+  scrollbar-color: #394467 transparent;
 }
 #library {
   border-right: 1px solid var(--line);
@@ -210,7 +210,7 @@ h3 {
 .tile:hover,
 .tile.chosen,
 .row.chosen {
-  background: #353d3a;
+  background: #1d2b43;
   color: var(--gold);
 }
 .tile.chosen,
@@ -220,7 +220,7 @@ h3 {
 #stage {
   position: relative;
   overflow: hidden;
-  background: radial-gradient(ellipse at center, #202d2e, #101819 85%);
+  background: radial-gradient(ellipse at center, #142039, #070c17 85%);
 }
 #board {
   display: block;
@@ -241,7 +241,7 @@ h3 {
 #tools,
 #zoom {
   border: 1px solid var(--line);
-  background: #1e2728;
+  background: #111b30;
   padding: 3px;
   border-radius: 3px;
 }
@@ -276,7 +276,7 @@ h3 {
 #tools .chosen,
 #tools button:hover,
 #zoom button:hover {
-  background: #3b403b;
+  background: #263550;
   color: var(--gold);
 }
 #zoom {
@@ -334,7 +334,7 @@ h3 {
   color: var(--cyan);
 }
 .error {
-  color: #f5806e;
+  color: #ff797a;
 }
 .rune {
   cursor: grab;
@@ -442,7 +442,7 @@ h3 {
 }
 p {
   font-size: 13px;
-  color: #c0cbcb;
+  color: #bfcae0;
   line-height: 1.5;
 }
 .line {
@@ -484,7 +484,7 @@ th {
   background: var(--inset);
 }
 tr.live td {
-  background: #433b2e;
+  background: #393228;
   color: var(--gold);
 }
 #layers {
@@ -506,7 +506,7 @@ label {
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #cbd3d2;
+  color: #c8d4e4;
 }
 #layers label {
   margin-top: 10px;
@@ -528,7 +528,7 @@ footer {
 dialog {
   background: var(--panel);
   color: var(--paper);
-  border: 1px solid #586360;
+  border: 1px solid #374462;
   border-radius: 4px;
   padding: 24px;
   width: min(90vw, 510px);
@@ -562,7 +562,7 @@ dialog h2 {
   border: none;
 }
 #recipes button:hover {
-  background: #333d3b;
+  background: #202d45;
 }
 #recipes strong {
   display: block;
@@ -570,7 +570,7 @@ dialog h2 {
   margin-bottom: 6px;
 }
 #recipes span {
-  color: #cbd3d2;
+  color: #c8d4e4;
   line-height: 1.5;
   font-size: 13px;
 }
@@ -671,5 +671,73 @@ dialog h2 {
   }
   footer {
     font-size: 10px;
+  }
+}
+
+.rune:focus-visible {
+  outline: none;
+  filter: drop-shadow(0 0 5px #f5d18a);
+}
+.rune:hover > circle:first-of-type {
+  stroke-width: 2.5;
+}
+#circle {
+  pointer-events: none;
+}
+#board .caption {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  letter-spacing: 0.35px;
+}
+#board .caption text:last-child {
+  font-family: var(--mono);
+}
+#tools,
+#zoom {
+  background: #101a2beb;
+}
+.tile:hover,
+.tile.chosen {
+  color: var(--paper);
+}
+.tile svg {
+  color: #e9c58d;
+}
+.tile {
+  min-height: 34px;
+}
+#right h2,
+#library h2 {
+  font-family: Georgia, serif;
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.2px;
+}
+#ring-panel h2 {
+  color: var(--gold);
+}
+#right h3 {
+  margin-top: 14px;
+}
+#right .line {
+  min-height: 28px;
+}
+#inspector p {
+  margin: 8px 0;
+}
+#right td,
+#right th {
+  padding: 5px;
+}
+#ring-panel {
+  padding-bottom: 13px;
+  margin-bottom: 14px;
+}
+#title {
+  color: var(--gold);
+}
+@media (max-width: 680px) {
+  #right h2,
+  #library h2 {
+    font-size: 16px;
   }
 }

@@ -6,6 +6,7 @@
     <title>ARCANA · Runic Circuit Sandbox</title>
     <link rel="stylesheet" href="style.css" />
     <script defer src="logic.js"></script>
+    <script defer src="geometry.js"></script>
     <script defer src="formations.js"></script>
     <script defer src="app.js"></script>
   </head>
@@ -38,7 +39,7 @@
         <div id="palette"></div>
       </aside>
       <section id="stage">
-        <svg id="board" aria-label="Circuit board">
+        <svg id="board" role="group" aria-label="Circuit board">
           <defs>
             <linearGradient id="brass" x2="1" y2="1">
               <stop stop-color="#e6bd82" />
@@ -47,12 +48,12 @@
               <stop offset="1" stop-color="#aa7746" />
             </linearGradient>
             <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-              <circle cx="1" cy="1" r="1" fill="#b8c7c5" opacity=".2" />
+              <circle cx="1" cy="1" r="1" fill="#94b3df" opacity=".14" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#dots)" />
           <g id="world">
-            <g id="circle"></g>
+            <g id="circle" aria-hidden="true"></g>
             <g id="marks"></g>
             <g id="wires"></g>
             <g id="nodes"></g>

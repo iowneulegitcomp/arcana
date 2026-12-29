@@ -154,4 +154,68 @@ connect(signal, length, sink)
 connect(signal, start, sink, 1)
 simulate(signal, 0)
 assert.deepEqual(litMarks(signal), new Set([11, 0, 1]))
-console.log('ARCANA logic, formation and ring checks passed')
+const { snapPoint, routePath, routeTypes } = require('./geometry')
+for (const [type, expected] of Object.entries({
+  AND: '0001',
+  OR: '0111',
+  XOR: '0110',
+  XNOR: '1001',
+  NAND: '1110',
+  NOR: '1000',
+})) {
+  for (let i = 0; i < 4; i++) assert.equal(gate(type, [i >> 1, i & 1])[0], Number(expected[i]))
+  assert.equal(gate(type, [null, null])[0], null)
+}
+assert.deepEqual(
+  [0, 1, null].map((v) => gate('NOT', [v])[0]),
+  [1, 0, null],
+)
+const timing = example('Blank')
+const data = addNode(timing, 'Input', 0, 0)
+const unknown = addNode(timing, 'NOT', 0, 0)
+const flip = addNode(timing, 'FlipFlop', 0, 0)
+data.value = 1
+connect(timing, unknown, unknown)
+connect(timing, data, flip)
+connect(timing, unknown, flip, 1)
+simulate(timing, 1, true)
+connect(timing, data, flip, 1)
+simulate(timing, 2, true)
+assert.equal(flip.q, 0)
+data.value = 0
+simulate(timing, 3, true)
+data.value = 1
+simulate(timing, 4, true)
+assert.equal(flip.q, 1)
+const feedback = example('Blank')
+const both = addNode(feedback, 'AND', 0, 0)
+const invert = addNode(feedback, 'NOT', 0, 0)
+connect(feedback, invert, both)
+connect(feedback, both, invert)
+simulate(feedback, 0)
+assert.equal(invert.outputs[0], 1)
+feedback.nodes.reverse()
+simulate(feedback, 0)
+assert.equal(invert.outputs[0], 1)
+const long = example('Blank')
+let tail = addNode(long, 'Input', 0, 0)
+for (let i = 0; i < 9999; i++) {
+  const next = addNode(long, 'NOT', 0, 0)
+  long.wires.push({ from: tail.id, to: next.id, input: 0, output: 0 })
+  tail = next
+}
+long.nodes.reverse()
+simulate(long, 0)
+assert.equal(tail.outputs[0], 1)
+const previous = structuredClone(timing.wires)
+assert.throws(() => connect(timing, flip, data))
+assert.throws(() => connect(timing, data, flip, 2))
+assert.deepEqual(timing.wires, previous)
+const other = addNode(timing, 'Lamp', 100, 0, 'Tidal', 1)
+assert.throws(() => connect(timing, data, other))
+assert.deepEqual(snapPoint({ x: 179, y: 2 }), { x: 180, y: 0 })
+for (const route of routeTypes) {
+  const path = routePath({ x: 120, y: 10 }, { x: -55, y: 60 }, route)
+  assert.ok(path.startsWith('M120 10') && path.endsWith('-55 60'))
+}
+console.log('ARCANA logic, formation, ring and routing checks passed')

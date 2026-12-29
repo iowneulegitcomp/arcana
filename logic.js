@@ -90,61 +90,78 @@ function gate(type, values) {
 function sample(n, inputs) {
   const [a, b, write, clock] = inputs
   const edge = binary(n.type === 'Counter' ? a : n.type === 'RAM' ? clock : b)
-  const rising = edge === 1 && !n.edge
+  const rising = edge === 1 && n.edge === 0
   n.edge = edge
   if (n.type === 'Latch') {
     if (a === null || b === null || (a && b)) n.q = null
     else if (a || b) n.q = Number(Boolean(a))
   } else if (n.type === 'Counter') {
-    if (b) n.q = 0
+    if (b === null) n.q = null
+    else if (b) n.q = 0
     else if (rising && n.q !== null) n.q = (n.q + 1) & 15
   } else if (n.type === 'RAM') {
-    if (rising && write && a !== null) n.ram[a & 15] = b === null ? null : b & 15
+    if (rising && write !== 0) {
+      if (a === null) n.ram.fill(null)
+      else n.ram[a & 15] = write === null || b === null ? null : b & 15
+    }
   } else if (rising) {
     n.q = n.type === 'FlipFlop' ? binary(a) : a === null ? null : a & 15
   }
 }
-// Resolve combinational paths first, then sample every storage element together.
+// Start from unknown and propagate only newly resolved values. The work queue
+// stays bounded by the number of ports even for cycles and long reverse chains.
 function settle(graph, tick, external = [], pending = []) {
-  const nodes = new Map(graph.nodes.map((n) => [n.id, n]))
-  const incoming = new Map(graph.wires.map((w) => [w.to + ':' + w.input, w]))
-  const result = new Map()
-  const visiting = new Set()
-  const sources = graph.nodes.filter((n) => n.type === 'Input')
-  function input(n, i) {
-    const wire = incoming.get(n.id + ':' + i)
-    if (!wire) return 0
-    if (wire.from === null) return null
-    return resolve(nodes.get(wire.from))[wire.output]
+  const entries = graph.nodes.map((n) => {
+    const [inputs, outputs] = ports(n)
+    return { n, incoming: Array(inputs.length).fill(null), followers: [], width: outputs.length }
+  })
+  const byId = new Map(entries.map((entry) => [entry.n.id, entry]))
+  for (const wire of graph.wires) {
+    const source = byId.get(wire.from)
+    const target = byId.get(wire.to)
+    target.incoming[wire.input] = { source: source.n, port: wire.output }
+    source.followers.push(target)
   }
-  function resolve(n) {
-    if (result.has(n.id)) return result.get(n.id)
-    if (visiting.has(n.id)) return ports(n)[1].map(() => null)
-    visiting.add(n.id)
-    let out
-    if (n.type === 'Input' && external.length) out = [external[sources.indexOf(n)]]
-    else if (n.type === 'Input' || n.type === 'Constant') out = [n.value]
-    else if (n.type === 'Clock') out = [tick % 2]
-    else if (memoryTypes.includes(n.type) && n.type !== 'RAM') out = [n.q]
+  let sourceIndex = 0
+  const queue = []
+  const read = (edge) => (edge ? edge.source.outputs[edge.port] : 0)
+  for (const entry of entries) {
+    const { n, width } = entry
+    if (n.type === 'Input') n.outputs = [external.length ? external[sourceIndex++] : n.value]
+    else if (n.type === 'Constant') n.outputs = [n.value]
+    else if (n.type === 'Clock') n.outputs = [tick % 2]
+    else if (memoryTypes.includes(n.type) && n.type !== 'RAM') n.outputs = [n.q]
     else {
-      const values = ports(n)[0].map((_, i) => input(n, i))
-      if (n.graph) {
-        const nested = settle(n.graph, tick, values, pending)
-        out = n.graph.nodes.filter((i) => i.type === 'Lamp').map((i) => nested.get(i.id)[0])
-      } else if (n.type === 'RAM') out = [values[0] === null ? null : n.ram[values[0] & 15]]
-      else out = gate(n.type, values)
+      n.outputs = Array(Math.max(1, width)).fill(null)
+      entry.queued = true
+      queue.push(entry)
     }
-    visiting.delete(n.id)
-    result.set(n.id, out)
-    return out
-  }
-  graph.nodes.forEach(resolve)
-  for (const n of graph.nodes) {
-    n.inputs = ports(n)[0].map((_, i) => input(n, i))
-    n.outputs = result.get(n.id)
     if (memoryTypes.includes(n.type)) pending.push(n)
   }
-  return result
+  for (let i = 0; i < queue.length; i++) {
+    const entry = queue[i]
+    entry.queued = false
+    const { n, incoming, followers } = entry
+    const values = incoming.map(read)
+    let out
+    if (n.graph) {
+      // Only final settled module inputs are sampled, once per tick.
+      settle(n.graph, tick, values)
+      out = n.graph.nodes.filter((child) => child.type === 'Lamp').map((child) => child.outputs[0])
+    } else if (n.type === 'RAM') out = [values[0] === null ? null : n.ram[values[0] & 15]]
+    else out = gate(n.type, values)
+    if (out.every((v, j) => v === n.outputs[j])) continue
+    n.outputs = out
+    for (const target of followers) {
+      if (target.queued || (memoryTypes.includes(target.n.type) && target.n.type !== 'RAM')) continue
+      target.queued = true
+      queue.push(target)
+    }
+  }
+  for (const { n, incoming } of entries) {
+    n.inputs = incoming.map(read)
+    if (n.graph) settle(n.graph, tick, n.inputs, pending)
+  }
 }
 const maxMarks = 96
 function newRing() {
@@ -206,6 +223,18 @@ function addNode(graph, type, x, y, label = type, layer = 0) {
   return n
 }
 function connect(graph, from, to, input = 0, output = 0) {
+  if (
+    !graph.nodes.includes(from) ||
+    !graph.nodes.includes(to) ||
+    !Number.isInteger(input) ||
+    input < 0 ||
+    input >= ports(to)[0].length ||
+    !Number.isInteger(output) ||
+    output < 0 ||
+    output >= ports(from)[1].length ||
+    (from.target ?? from.layer) !== to.layer
+  )
+    throw new Error('Invalid connection')
   graph.wires = graph.wires.filter((w) => w.to !== to.id || w.input !== input)
   graph.wires.push({ from: from.id, to: to.id, input, output })
 }

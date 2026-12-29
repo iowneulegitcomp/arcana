@@ -1,7 +1,7 @@
 'use strict'
 const $ = (id) => document.getElementById(id)
 const board = $('board')
-const colors = ['#d3a769', '#66b9be', '#b49ccf']
+const colors = ['#efc887', '#6ce5ed', '#b69af6']
 const layerNames = ['Solar', 'Tidal', 'Astral']
 const groups = {
   'Sources & outputs': ['Input', 'Lamp', 'Clock', 'Constant', 'Ring'],
@@ -14,17 +14,17 @@ const shapes = {
   Input: 'M0 -13 9 0 0 13 -9 0ZM-14 0H14M0 -6V6',
   Ring: 'M-11 0A11 11 0 1 0 11 0A11 11 0 1 0 -11 0M0 -15V-7M15 0H7M0 15V7M-15 0H-7',
   Lamp: 'M0 -14 3 -4 13 0 3 4 0 14 -3 4 -13 0 -3 -4Z',
-  Clock: 'M-13 5H-7V-6H3V5H13M0 -13V-10M0 10V13',
+  Clock: 'M0 -8V0L6 4M-10 0A10 10 0 1 0 10 0A10 10 0 1 0 -10 0',
   Constant: 'M-9 -9H9V9H-9ZM0 -13V13M-13 0H13',
-  AND: 'M-11 7 0 -10 11 7M-7 7 0 -4 7 7M0 3V12',
-  OR: 'M-11 -7 0 10 11 -7M-7 -7 0 4 7 -7M0 -3V-12',
-  XOR: 'M-10 -10 10 10M10 -10 -10 10M-12 0 0 -7 12 0 0 7Z',
-  NOT: 'M-11 8 0 -10 11 8ZM0 -3V4M-4 12H4',
-  Latch: 'M-9 0V-5A9 9 0 0 1 9 -5V0M-10 0H10V11H-10ZM0 4V7',
-  FlipFlop: 'M-11 -6H10L5 -11M11 6H-10L-5 11',
-  Register: 'M-10 -10H10V10H-10ZM-4 -10V10M4 -10V10',
-  Counter: 'M-11 8H-4V1H3V-6H10M10 -6 6 -10M10 -6 6 -2',
-  RAM: 'M-10 -10H10V10H-10ZM-10 0H10M0 -10V10',
+  AND: 'M-13 -9L-4 0 -13 9M-4 0L0 -4 4 0 0 4ZM4 0H13',
+  OR: 'M-13 -10Q-6 -10 -3 -2M-13 10Q-6 10 -3 2M-4 0A4 4 0 1 0 4 0A4 4 0 1 0 -4 0M4 0H13',
+  XOR: 'M-13 -9C-4 -9 4 9 13 9M-13 9Q-8 9 -4 4M4 -4Q8 -9 13 -9M-6 0H-10M6 0H10',
+  NOT: 'M-13 0H-5M5 0H13M-5 -8A9 9 0 0 0 -5 8A7 7 0 0 1 -5 -8Z',
+  Latch: 'M-13 0A8 8 0 1 0 3 0A8 8 0 1 0 -13 0M-3 0A8 8 0 1 0 13 0A8 8 0 1 0 -3 0',
+  FlipFlop: 'M-12 -7A7 7 0 1 0 2 -7A7 7 0 1 0 -12 -7M-2 6A7 7 0 1 0 12 6A7 7 0 1 0 -2 6M-12 9H-7V3',
+  Register: 'M-13 0A6 6 0 1 0 -1 0A6 6 0 1 0 -13 0M1 0A6 6 0 1 0 13 0A6 6 0 1 0 1 0M-11 -10H11M-11 10H11',
+  Counter: 'M-10 0A10 10 0 1 0 10 0A10 10 0 1 0 -10 0M-6 4H-2V0H2V-4H6',
+  RAM: 'M-12 -5A7 7 0 1 0 2 -5A7 7 0 1 0 -12 -5M-2 -5A7 7 0 1 0 12 -5A7 7 0 1 0 -2 -5M-7 5A7 7 0 1 0 7 5A7 7 0 1 0 -7 5',
   Add: 'M-10 0H10M0 -10V10',
   Equal: 'M-10 -4H10M-10 4H10',
   Greater: 'M-7 -10 8 0 -7 10',
@@ -36,12 +36,19 @@ const shapes = {
 }
 function glyph(type) {
   const inverted = ['NAND', 'NOR', 'XNOR'].includes(type)
-  const path = shapes[inverted ? type.slice(1) : type] || 'M-12 0 0 -12 12 0 0 12ZM-6 0 0 -6 6 0 0 6Z'
+  const base = type === 'XNOR' ? 'XOR' : inverted ? type.slice(1) : type
+  const path = shapes[base] || 'M-12 0 0 -12 12 0 0 12ZM-6 0 0 -6 6 0 0 6Z'
   return (
     '<g stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="' +
     path +
     '"/>' +
-    (inverted ? '<circle cy="14" r="2.5"/>' : '') +
+    (inverted ? '<path d="M-5 11Q0 18 5 11Q0 14 -5 11Z" fill="currentColor"/>' : '') +
+    (type === 'Clock' || type === 'Counter'
+      ? Array.from(
+          { length: 12 },
+          (_, i) => '<path transform="rotate(' + i * 30 + ')" d="M0 -15V-13"/>',
+        ).join('')
+      : '') +
     '</g>'
   )
 }
@@ -55,7 +62,8 @@ const escapeText = (txt) =>
 const display = (v) => (v === null ? 'X' : v)
 const signal = (v) => (v === null ? 'error' : v ? 'high' : 'low')
 const value = (v) => '<span class="num ' + signal(v) + '">' + display(v) + '</span>'
-const byId = (id) => graph.nodes.find((n) => n.id === id)
+let nodeIndex = new Map()
+const byId = (id) => nodeIndex.get(id)
 const key = 'arcana-v1'
 const experiments = {
   ...formations,
@@ -151,7 +159,7 @@ function step() {
     history.push(n.outputs.slice())
     samples.set(n.id, history.slice(-16))
   }
-  render()
+  render(false)
 }
 function load(next) {
   pause()
@@ -236,7 +244,7 @@ function decorate() {
       const angle = (i + 1) * 30
       return `<g transform="rotate(${angle})">
       <path d="M0 -304V-299"/>
-      <text y="-255" fill="currentColor" stroke="none" text-anchor="middle" font-family="Georgia" font-size="14" letter-spacing="1">${label}</text>
+      <text y="-263" fill="currentColor" stroke="none" text-anchor="middle" font-family="Georgia" font-size="14" letter-spacing="1">${label}</text>
     </g>`
     })
     .join('')
@@ -248,14 +256,13 @@ function decorate() {
     <circle r="281" opacity=".6"/>
     <circle r="277" opacity=".35"/>
     <g opacity=".85">${divisions}</g>
-    <g opacity=".38">
+    <g opacity=".24">
       <circle r="243"/><circle r="235" stroke-dasharray="1 4"/>
       <circle r="180"/><circle r="112"/><circle r="104"/>
       <path d="M0 -243 210.44 121.5 -210.44 121.5ZM0 243 -210.44 -121.5 210.44 -121.5Z"/>
-      <path d="M-172 -172H172V172H-172Z"/>
-      <circle r="180" cx="63"/><circle r="180" cx="-63"/>
+      <path d="M0 -235L235 0 0 235 -235 0Z" stroke-dasharray="2 5"/>
     </g>
-    <g opacity=".65">${compass}<circle r="9" fill="#1b2425"/><circle r="3" fill="currentColor"/></g>
+    <g opacity=".42">${compass}<circle r="9" fill="#091022"/><circle r="3" fill="currentColor"/></g>
   </g>`
 }
 function drawRing() {
@@ -376,44 +383,21 @@ function port(n, side, index) {
     y: n.y + y * Math.cos(angle) + x * Math.sin(angle),
   }
 }
-function trace(a, b) {
-  const middle = (a.x + b.x) / 2
-  if (Math.abs(b.x - a.x) < 25)
-    return (
-      'M' +
-      a.x +
-      ' ' +
-      a.y +
-      ' C' +
-      (a.x + 65) +
-      ' ' +
-      a.y +
-      ' ' +
-      (b.x + 65) +
-      ' ' +
-      b.y +
-      ' ' +
-      b.x +
-      ' ' +
-      b.y
-    )
-  return 'M' + a.x + ' ' + a.y + ' C' + middle + ' ' + a.y + ' ' + middle + ' ' + b.y + ' ' + b.x + ' ' + b.y
-}
 
 function drawWire(w, i) {
   const n = byId(w.from),
     dest = byId(w.to)
   if (!visible(n) || !visible(dest) || ($('isolate').checked && dest.layer !== active)) return ''
-  const d = trace(port(n, 1, w.output), port(dest, 0, w.input))
+  const d = routePath(port(n, 1, w.output), port(dest, 0, w.input), w.route)
   const v = n.outputs[w.output]
-  const color = v === null ? '#f5806e' : v ? '#ffc16a' : '#75bec2'
+  const color = v === null ? '#ff797a' : v ? '#f7cc87' : '#6ad9e4'
   const path = '<path d="' + d + '" fill="none" stroke-linecap="round" '
   return (
     '<g class="wire" data-wire="' +
     i +
     '">' +
     path +
-    'stroke="#11191a" stroke-width="7"/>' +
+    'stroke="#080e1b" stroke-width="7"/>' +
     path +
     'class="trace" stroke="' +
     color +
@@ -430,9 +414,9 @@ function drawWire(w, i) {
 function drawNode(n) {
   const outputs = n.outputs
   const v = outputs.includes(null) ? null : outputs.find(Boolean) || 0
-  const color = v === null ? '#f5806e' : v ? '#ffca78' : '#8acece'
+  const color = v === null ? '#ff797a' : v ? '#ffd182' : '#6ce5ed'
   const selectedRing = selected.includes(n.id)
-    ? '<circle r="51" fill="none" stroke="#fff2cf" stroke-dasharray="5 4" stroke-width="1.5"/>'
+    ? '<path d="M-49 -36V-49H-36M36 -49H49V-36M49 36V49H36M-36 49H-49V36" fill="none" stroke="#ffebc8" stroke-width="1.8"/>'
     : ''
   const sockets = ports(n)
     .slice(0, 2)
@@ -441,7 +425,7 @@ function drawNode(n) {
         .map((label, i) => {
           const at = port(n, side, i)
           const val = side ? n.outputs[i] : n.inputs[i]
-          const tint = val === null ? '#f5806e' : val ? '#ffc16a' : '#8acece'
+          const tint = val === null ? '#ff797a' : val ? '#f7cc87' : '#6ce5ed'
           return (
             '<g transform="translate(' +
             (at.x - n.x) +
@@ -460,7 +444,7 @@ function drawNode(n) {
             ' stroke="' +
             tint +
             '" fill="' +
-            (val ? tint : '#11191a') +
+            (val ? tint : '#080e1b') +
             '" stroke-width="2"/></g>'
           )
         })
@@ -469,7 +453,11 @@ function drawNode(n) {
     .join('')
   const label = escapeText(n.label)
   return (
-    '<g class="rune" data-id="' +
+    '<g class="rune" role="button" tabindex="0" aria-label="' +
+    escapeText(
+      (n.label === n.type ? n.type : n.label + ' ' + n.type) + ' ' + outputs.map(display).join(' '),
+    ) +
+    '" data-id="' +
     n.id +
     '" transform="translate(' +
     n.x +
@@ -479,28 +467,28 @@ function drawNode(n) {
     color +
     '">' +
     selectedRing +
-    '<circle r="43" fill="#10191a" stroke="' +
+    '<circle r="43" fill="#0a1020" stroke="' +
     colors[n.layer] +
     '" stroke-opacity=".88" stroke-width="1.5"/>' +
-    '<circle r="39" fill="currentColor" fill-opacity=".055" stroke="currentColor" stroke-opacity=".8"/>' +
-    '<path d="M0 -39V-34M0 39V34M-39 0H-34M39 0H34" stroke="currentColor" stroke-width="1.5"/>' +
+    '<circle r="38" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="1 5"/>' +
     '<g transform="rotate(' +
     n.rotation * 90 +
     ') scale(1.85)" style="filter:drop-shadow(0 0 3px ' +
     color +
-    'aa)">' +
+    '66)">' +
     glyph(n.type) +
     '</g>' +
     sockets +
-    '<g class="caption" pointer-events="none" text-anchor="middle" font-size="15" font-weight="600"><text y="68" fill="#e6eaf7" stroke="#11191a" stroke-width="5" paint-order="stroke">' +
+    '<g class="caption" pointer-events="none" text-anchor="middle" font-size="15" font-weight="600"><text y="68" fill="#e6eaf7" stroke="#080e1b" stroke-width="5" paint-order="stroke">' +
     label +
     '</text>' +
-    '<text y="-55" font-size="14" fill="currentColor" stroke="#11191a" stroke-width="4" paint-order="stroke">' +
+    '<text y="-55" font-size="14" fill="currentColor" stroke="#080e1b" stroke-width="4" paint-order="stroke">' +
     outputs.map(display).join(' · ') +
     '</text></g></g>'
   )
 }
 function draw() {
+  nodeIndex = new Map(graph.nodes.map((n) => [n.id, n]))
   drawRing()
   overview()
   $('wires').innerHTML = graph.wires.map(drawWire).join('')
@@ -544,7 +532,7 @@ function waveform(n) {
             const v = row[i],
               x = j * 12
             const y = v === null ? 16 : 30 - v * 1.8
-            const color = v === null ? '#f5806e' : v ? '#ffc16a' : '#75bec2'
+            const color = v === null ? '#ff797a' : v ? '#f7cc87' : '#6ad9e4'
             return (
               '<path d="M' +
               x +
@@ -563,7 +551,7 @@ function waveform(n) {
         return (
           '<div class="line">' +
           escapeText(names[i] || 'Lamp') +
-          '</div><svg viewBox="0 0 192 36" width="100%" style="background:#101616">' +
+          '</div><svg viewBox="0 0 192 36" width="100%" style="background:#0a1020">' +
           bars +
           '</svg>'
         )
@@ -584,7 +572,15 @@ function inspect() {
       escapeText(to.label) +
       '</p><div class="line">Signal ' +
       value(from.outputs[selectedWire.output]) +
-      '</div><button id="remove">Disconnect</button>'
+      '</div><div class="line">Route<select id="route">' +
+      routeTypes.map((r) => '<option>' + r + '</option>').join('') +
+      '</select></div><button id="remove">Disconnect</button>'
+    $('route').value = selectedWire.route || 'Auto'
+    $('route').onchange = (e) => {
+      checkpoint()
+      selectedWire.route = e.target.value
+      render()
+    }
   } else if (!selected.length) {
     panel.innerHTML = '<p>Select a rune to inspect its signals. Drag across the board to select a group.</p>'
   } else if (selected.length > 1) {
@@ -692,8 +688,8 @@ function inspect() {
   }
   if ($('remove')) $('remove').onclick = remove
 }
-function render() {
-  simulate(graph, graph.tick)
+function render(settleNow = true) {
+  if (settleNow) simulate(graph, graph.tick)
   const experiment = experiments[graph.name]
   $('experiment').hidden = !experiment
   if (experiment) {
@@ -789,11 +785,7 @@ function place(type, at) {
     !Object.hasOwn(builtIns, type)
   )
     return
-  const radius = Math.hypot(at.x, at.y)
-  const ring = [112, 180, 235, 279, 315].find((r) => Math.abs(r - radius) < 8)
-  const angle = (Math.round((Math.atan2(at.y, at.x) * 12) / Math.PI) * Math.PI) / 12
-  const x = ring ? Math.round(ring * Math.cos(angle)) : Math.round(at.x / 10) * 10
-  const y = ring ? Math.round(ring * Math.sin(angle)) : Math.round(at.y / 10) * 10
+  const { x, y } = snapPoint(at, scale)
   if (collision(x, y, active)) return message('Leave space between runes')
   checkpoint()
   if (Object.hasOwn(builtIns, type) && !Object.hasOwn(graph.templates, type))
@@ -937,7 +929,7 @@ board.onpointermove = (e) => {
     const start = port(wire.n, wire.side, wire.index)
     $('overlay').innerHTML =
       '<path d="' +
-      trace(start, at) +
+      routePath(start, at, 'Curve') +
       '" stroke="#ffe7ae" stroke-width="2" fill="none" stroke-dasharray="5 5" pointer-events="none"/>'
   }
   if (!drag) return
@@ -951,8 +943,10 @@ board.onpointermove = (e) => {
   if (Math.hypot(dx, dy) > 4) drag.moved = true
   if (drag.kind === 'move' && drag.moved) {
     const moving = drag.before.nodes.filter((n) => selected.includes(n.id))
-    const x = Math.round(dx / 10) * 10,
-      y = Math.round(dy / 10) * 10
+    const origin = moving.find((n) => n.id === drag.id)
+    const snapped = snapPoint({ x: origin.x + dx, y: origin.y + dy }, scale)
+    const x = snapped.x - origin.x,
+      y = snapped.y - origin.y
     if (moving.some((n) => collision(n.x + x, n.y + y, n.layer, selected))) return
     for (const n of moving) {
       byId(n.id).x = n.x + x
@@ -1006,6 +1000,7 @@ board.onpointerup = (e) => {
   render()
 }
 board.onpointercancel = () => {
+  if (drag?.kind === 'move') graph = drag.before
   drag = null
   cancel()
   render()
@@ -1115,6 +1110,19 @@ $('file').onchange = async (e) => {
     message('Invalid ARCANA circuit')
   }
 }
+board.onkeydown = (e) => {
+  const rune = e.target.closest('.rune')
+  if (!rune || !['Enter', ' '].includes(e.key)) return
+  e.preventDefault()
+  const n = byId(Number(rune.dataset.id))
+  selected = [n.id]
+  cancel()
+  if (n.type === 'Input') toggle(n)
+  else render()
+  $('nodes')
+    .querySelector('[data-id="' + n.id + '"]')
+    ?.focus()
+}
 document.onkeydown = (e) => {
   if (e.target.matches('input,select') || document.querySelector('dialog[open]')) return
   const shortcuts = {
@@ -1209,6 +1217,7 @@ function validate(root) {
         !to ||
         !integer(w.input, ports(to)[0].length - 1) ||
         !integer(w.output, ports(from)[1].length - 1) ||
+        (w.route !== undefined && !routeTypes.includes(w.route)) ||
         driven.has(destination) ||
         (from.target ?? from.layer) !== to.layer
       )
