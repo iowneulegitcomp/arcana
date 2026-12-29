@@ -1,6 +1,22 @@
 # ARCANA
 
-A browser-based runic circuit sandbox. Open `index.html` in a modern browser. The app runs offline without a build step or runtime dependencies.
+A browser-based runic circuit sandbox. Keep all the JavaScript and CSS files beside `index.html` and open it in a modern browser. The app runs offline without a build step or runtime dependencies. Refresh an existing tab after updating. Browser storage is specific to the browser and origin. Export your work before moving the files.
+
+## Discover a rune
+
+Open **Grimoire** for descriptions, ports, timing and live truth tables. **Exercises** provides separate practice circuits. Try the AND gate, half adder, full adder, latch and layered counter. The final exercise opens the constructor. You can skip directly to any exercise.
+
+Open **Examples → Carry cascade** to see the generated adder. Select Word sum, then **View formation**. Click a stage to explore a full adder. **Parent** goes back. **Expand a copy** places an independent editable circuit to the right of your board.
+
+**Layered counter** passes its clock and result across three planes. **Astral wheel** has 101 runes and 136 wires. Run it to visit twelve sectors. Each sector records its visit in a latch. Toggle a gold outer input to disable that sector. Turn Reset on and step to clear the record. Zoom in to see captions and sockets.
+
+## Construct a four-bit adder
+
+1. Choose **Construct rune**. Start with the Full adder seed, Echo 4, Circle alignment and Carry bound to Carry in. Leave **Pack 4-bit words** checked.
+2. Choose **Seal** to validate the design and preview its connections. Give it a unique name and choose **Inscribe**. Click the board to place it.
+3. Connect two Constants to A and B and an Input to Carry in. Connect Lamps to Sum and Carry. Try 9 + 7 with the carry input off. The low word is 0 and the outgoing carry is 1. Turn Carry in on and the low word becomes 1.
+
+Other seeds use the selected output of each stage to feed the chosen input of the next. Remaining inputs are shared. The final stage supplies the outputs. Echo accepts 1–32 copies. A blueprint can nest up to 12 levels and contain at most 4,000 expanded runes. The constructor works on a detached copy and ordinary simulation never modifies its structure.
 
 ## Try the half adder
 
@@ -46,20 +62,23 @@ The **Formations** section of the library contains compact versions of all six c
 
 - Click a library rune and then click the board, or drag it into place. Placement snaps to a grid or to nearby rings.
 - Drag from an output diamond to an input circle. You can also click the two ports in succession. A new wire replaces the input's previous driver. Crossings are independent.
+- Select a wire to choose Auto, Curve, Arc or Radial. Arc follows a concentric circle and Radial passes through the center. These choices affect only geometry.
+- Use Ctrl+A to select visible runes. Choose Opposite or Fourfold in the group inspector to copy an arrangement around the center. Only internal connections are copied. Overlaps cancel the operation.
+- Use the question mark to enable high contrast without glow. Press Enter or Space on a focused rune to select it or toggle an input.
 - Drag runes to move them. Drag a rectangle on empty space or Shift-click to select several. Press R to rotate or Delete to remove. Ctrl+C and Ctrl+V copy and paste a selection with its internal connections. Ctrl+Z and Ctrl+Y undo and redo edits.
 - Scroll to zoom. Use the hand tool or middle mouse button to pan. Click the zoom percentage to fit the circuit. The overview appears when a circuit extends beyond the viewport.
 - Select a layer to place runes there. A Via receives a signal on its own layer and sends it to the layer selected in its inspector. Isolation changes visibility only.
 
 ## Reusable formations
 
-Select a circuit with one to four Input runes and one to four Lamps. Choose **Save formation** and give it a name. The Input and Lamp labels become the input and output names, in creation order. Place copies from the library. Each copy owns its memory and a snapshot of the selected circuit. Nesting uses snapshots, so a formation cannot recursively refer to itself. **View formation** lists internal values and wiring.
+Select a circuit including its sources and output lamps. Choose **Save formation**. Expose one to four Inputs and one to four Lamps. Unchecked inputs become constants and unchecked lamps remain internal. Choose **Seal**, review the diagram, name it and choose **Inscribe**. The Input and Lamp labels become port names in creation order. Each copy owns its memory and a snapshot of the selected circuit. New seals belong to the current board. Export the board to share its definitions.
 
 ## Simulation
 
 Combinational signals update immediately. Step advances one tick. Run advances twice a second. Each clock alternates between 0 and 1. All storage runes sample the same settled signals before the simulator calculates the new outputs. Reset clears storage and returns the clock to tick zero. The inspector displays up to 16 recent tick samples since the last edit.
 
 - Gold means a nonzero value, cyan means zero and red X means unknown. Unconnected inputs read zero. Boolean gates treat nonzero words as true.
-- An AND with a zero input resolves to zero even when another input is unknown. An OR with a high input resolves to one. Combinational feedback encountered during evaluation produces X on the returning path. Use a storage rune for feedback with a defined starting value.
+- An AND with a zero input resolves to zero even when another input is unknown. An OR with a high input resolves to one. Combinational loops settle from X. Unresolved values remain X. A rising edge requires a known 0 followed by a known 1.
 - The SR latch holds its value when both controls are low. Simultaneous Set and Reset produce X until a valid set or reset. Flip-flops and registers capture on rising edges. The counter wraps from 15 to 0 and samples Reset on each tick.
 - Words are unsigned, with four bits. Add outputs the low four bits and a separate carry. Bus and Split use least significant bit first. RAM has 16 words, reads by address and writes on a rising edge while Write is high.
 
@@ -67,4 +86,4 @@ Combinational signals update immediately. Step advances one tick. Run advances t
 
 Each example has its own browser-local save. Export downloads a JSON snapshot with current memory and formation definitions. Import opens a separate copy. Use Export to move between browsers or keep a backup.
 
-Run `node test.js` with Node.js 18 or later to check the simulator.
+Run `node test.js` with Node.js 18 or later to check the simulator. Run `node benchmark.js` to measure the sparse and dense workloads. See [TEST_REPORT.md](TEST_REPORT.md) and [IMPROVEMENT_BACKLOG.md](IMPROVEMENT_BACKLOG.md) for results and remaining limitations.

@@ -7,10 +7,13 @@
     <link rel="stylesheet" href="style.css" />
     <script defer src="logic.js"></script>
     <script defer src="geometry.js"></script>
+    <script defer src="storage.js"></script>
     <script defer src="constructor.js"></script>
+    <script defer src="demonstrations.js"></script>
     <script defer src="formations.js"></script>
     <script defer src="app.js"></script>
     <script defer src="studio.js"></script>
+    <script defer src="grimoire.js"></script>
   </head>
   <body>
     <header>
@@ -38,6 +41,7 @@
       <aside id="library">
         <h2>Rune library</h2>
         <button id="construct">Construct rune</button>
+        <button id="book">Grimoire</button>
         <input id="search" type="search" placeholder="Search runes…" aria-label="Search runes" />
         <div id="palette"></div>
       </aside>
@@ -126,6 +130,14 @@
       ><span id="hint">Click a ring mark to light it · Drag between ports to connect</span
       ><span id="saved"></span>
     </footer>
+    <dialog id="grimoire">
+      <div class="line">
+        <h2>Grimoire</h2>
+        <button id="close-book">Close</button>
+      </div>
+      <div class="line"><button id="laws">Rune reference</button><button id="lessons">Exercises</button></div>
+      <div id="book-content"></div>
+    </dialog>
     <dialog id="forge">
       <div class="line">
         <h2 id="forge-title">Construct a rune</h2>
@@ -154,14 +166,20 @@
         <h2>Rune formations</h2>
         <button id="dismiss">Close</button>
       </div>
-      <p>
-        Open an example to try it. The Formations section of the library has reusable versions of the six
-        formations. Use the Ring rune to drive the main ring.
-      </p>
+      <p>Open an example to try it. Select a seal and choose View formation to explore its construction.</p>
       <div id="recipes"></div>
     </dialog>
     <dialog id="guide">
       <h2>Working with runes</h2>
+      <label><input id="contrast" type="checkbox" /> High contrast without glow</label>
+      <p>
+        Use Ctrl+A to select visible runes. Save formation exposes your chosen inputs and lamps. Construct
+        rune builds a new seal from a repeated pattern. Open Grimoire for practice.
+      </p>
+      <p>
+        Select a wire to change its route. Arc travels around the center. Radial passes through the center.
+        Crossings keep their signals separate.
+      </p>
       <p>
         Click any mark on the main ring to toggle it. Next mark fills clockwise from the top. Enable Advance
         on tick to repeat the sequence with Step or Run. Clear stops the sequence and clears manual lights.

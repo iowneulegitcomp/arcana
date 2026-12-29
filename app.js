@@ -95,6 +95,7 @@ const byId = (id) => nodeIndex.get(id)
 const key = 'arcana-v1'
 const experiments = {
   ...formations,
+  ...demonstrations,
   'Ring counter': {
     purpose: 'Drive the main ring from a clock and counter.',
     try: 'Run to fill the ring one mark at a time. Toggle Reset and step to zero the count.',
@@ -108,6 +109,7 @@ const examples = [
   'Counter',
   'Ring counter',
   ...Object.keys(formations),
+  ...Object.keys(demonstrations),
   'Blank',
 ]
 const builtIns = Object.fromEntries(Object.keys(formations).map((name) => [name, formationTemplate(name)]))
@@ -115,7 +117,14 @@ builtIns['Half adder'] = blueprint(example('Half adder'))
 builtIns['Full adder'] = blueprint(example('Full adder'))
 let projects = {}
 try {
-  projects = JSON.parse(localStorage.getItem(key)) || {}
+  const stored = JSON.parse(localStorage.getItem(key)) || {}
+  for (const [name, board] of Object.entries(stored)) {
+    try {
+      projects[name] = validate(board)
+    } catch {
+      console.warn('Invalid stored board ' + name)
+    }
+  }
 } catch {}
 let graph = projects.current || example('Half adder')
 graph.ring ??= newRing()
@@ -147,7 +156,7 @@ function save() {
   projects.current = graph
   projects[graph.name] = graph
   try {
-    localStorage.setItem(key, JSON.stringify(projects))
+    localStorage.setItem(key, JSON.stringify(projects, omitSignals))
     $('saved').textContent = 'Saved locally'
   } catch {
     $('saved').textContent = 'Use Export to save'
@@ -391,10 +400,12 @@ function fit() {
   transform()
 }
 function zoom(factor, x = 0, y = 0) {
+  const wasTiny = scale < 0.55
   const next = Math.max(0.15, Math.min(3, scale * factor))
   offset = { x: x + ((offset.x - x) * next) / scale, y: y + ((offset.y - y) * next) / scale }
   scale = next
   transform()
+  if (wasTiny !== scale < 0.55) draw()
 }
 function point(e) {
   const box = board.getBoundingClientRect()
@@ -407,7 +418,7 @@ function port(n, side, index) {
   const count = ports(n)[side].length
   const y = (index - (count - 1) / 2) * 17
   const x = (side ? 1 : -1) * Math.sqrt(43 ** 2 - y ** 2)
-  const angle = (n.rotation * Math.PI) / 2
+  const angle = (n.rotation * Math.PI) / 2 + (n.angle || 0)
   return {
     x: n.x + x * Math.cos(angle) - y * Math.sin(angle),
     y: n.y + y * Math.cos(angle) + x * Math.sin(angle),
@@ -422,6 +433,8 @@ function drawWire(w, i) {
   const v = n.outputs[w.output]
   const color = v === null ? '#ff797a' : v ? '#f7cc87' : '#6ad9e4'
   const path = '<path d="' + d + '" fill="none" stroke-linecap="round" '
+  if (scale < 0.55 && w !== selectedWire)
+    return `<g class="wire" data-wire="${i}">${path}class="trace" stroke="${color}" stroke-width="${v ? 3 : 2}" opacity="${v ? 1 : 0.66}"/></g>`
   return (
     '<g class="wire" data-wire="' +
     i +
@@ -449,6 +462,12 @@ function drawNode(n, interactive = true) {
     interactive && selected.includes(n.id)
       ? '<path d="M-49 -36V-49H-36M36 -49H49V-36M49 36V49H36M-36 49H-49V36" fill="none" stroke="#ffebc8" stroke-width="1.8"/>'
       : ''
+  if (interactive && scale < 0.55 && !selected.includes(n.id)) {
+    return `<g class="rune" data-id="${n.id}" tabindex="0" role="button" aria-label="${escapeText(n.label + ' ' + outputs.map(display).join(' '))}" transform="translate(${n.x} ${n.y})" color="${color}">
+      <circle r="43" fill="#0a1020" stroke="${colors[n.layer]}" stroke-width="2"/>
+      <g transform="rotate(${n.rotation * 90 + ((n.angle || 0) * 180) / Math.PI}) scale(1.9)">${glyph(n.type, n.graph)}</g>
+    </g>`
+  }
   const sockets = ports(n)
     .slice(0, 2)
     .map((list, side) =>
@@ -505,7 +524,7 @@ function drawNode(n, interactive = true) {
       ? '<circle r="39" fill="none" stroke="currentColor" stroke-width="1.5"/>'
       : '<circle r="38" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="1 5"/>') +
     '<g transform="rotate(' +
-    n.rotation * 90 +
+    (n.rotation * 90 + ((n.angle || 0) * 180) / Math.PI) +
     ') scale(1.85)" style="filter:drop-shadow(0 0 3px ' +
     color +
     '66)">' +
@@ -690,7 +709,7 @@ function inspect() {
 }
 function render(settleNow = true) {
   if (settleNow) simulate(graph, graph.tick)
-  const experiment = experiments[graph.name]
+  const experiment = Object.hasOwn(experiments, graph.name) ? experiments[graph.name] : null
   $('experiment').hidden = !experiment
   if (experiment) {
     $('experiment-title').textContent = graph.name
@@ -700,7 +719,7 @@ function render(settleNow = true) {
   inspect()
   $('tick').textContent = 'Tick ' + graph.tick
   $('status').textContent = graph.nodes.length + ' runes  /  ' + graph.wires.length + ' wires'
-  $('rows').innerHTML = layerNames
+  const rows = layerNames
     .map(
       (name, i) =>
         '<button class="row ' +
@@ -716,13 +735,13 @@ function render(settleNow = true) {
         '</span></button>',
     )
     .join('')
-  $('project').innerHTML = [
-    ...new Set([...examples, ...Object.keys(projects).filter((k) => k !== 'current')]),
-  ]
+  if ($('rows').innerHTML !== rows) $('rows').innerHTML = rows
+  save()
+  const options = [...new Set([...examples, ...Object.keys(projects).filter((k) => k !== 'current')])]
     .map((name) => '<option>' + escapeText(name) + '</option>')
     .join('')
+  if ($('project').innerHTML !== options) $('project').innerHTML = options
   $('project').value = graph.name
-  save()
 }
 function copy() {
   return structuredClone({
@@ -937,7 +956,10 @@ board.onpointermove = (e) => {
     const snapped = snapPoint({ x: origin.x + dx, y: origin.y + dy }, scale)
     const x = snapped.x - origin.x,
       y = snapped.y - origin.y
-    if (moving.some((n) => collision(n.x + x, n.y + y, n.layer, selected))) return
+    if (moving.some((n) => collision(n.x + x, n.y + y, n.layer, selected))) {
+      message('That position overlaps a rune on this layer')
+      return
+    }
     for (const n of moving) {
       byId(n.id).x = n.x + x
       byId(n.id).y = n.y + y
@@ -1023,8 +1045,12 @@ $('isolate').onchange = () => {
   render()
 }
 $('search').oninput = palette
+function freshProject(name) {
+  if (Object.hasOwn(demonstrations, name)) return buildDemo(name)
+  return Object.hasOwn(formations, name) ? buildExample(name) : example(name)
+}
 function openProject(name) {
-  load(projects[name] || (Object.hasOwn(formations, name) ? buildExample(name) : example(name)))
+  load(projects[name] || freshProject(name))
 }
 $('project').onchange = (e) => openProject(e.target.value)
 $('examples').onclick = () => {
@@ -1043,7 +1069,7 @@ for (const [name, recipe] of Object.entries(experiments)) {
 }
 $('restart').onclick = () => {
   const before = structuredClone(graph)
-  load(Object.hasOwn(formations, graph.name) ? buildExample(graph.name) : example(graph.name))
+  load(freshProject(graph.name))
   checkpoint(before)
   draw()
 }
@@ -1075,12 +1101,13 @@ for (const id of ['pointer', 'pan'])
     tool = id
     draw()
   }
+$('contrast').onchange = (e) => document.body.classList.toggle('contrast', e.target.checked)
 $('help').onclick = () => $('guide').showModal()
 $('close').onclick = () => $('guide').close()
 $('save').onclick = () => {
   const link = document.createElement('a')
   link.download = graph.name + '.json'
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(graph, null, 2)], { type: 'application/json' }))
+  link.href = URL.createObjectURL(new Blob([encodeBoard(graph, true)], { type: 'application/json' }))
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
@@ -1090,8 +1117,8 @@ $('file').onchange = async (e) => {
   e.target.value = ''
   if (!file) return
   try {
-    const next = JSON.parse(await file.text())
-    validate(next)
+    if (file.size > 8 * 1024 * 1024) throw Error('Too large')
+    const next = validate(JSON.parse(await file.text()))
     const base = next.name.slice(0, 55)
     let i = 1
     while (next.name in projects || examples.includes(next.name)) next.name = base + ' ' + i++
@@ -1151,111 +1178,7 @@ decorate()
 palette()
 fit()
 render()
-window.onresize = fit
-
-function validate(root) {
-  const integer = (v, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(v) && v >= 0 && v <= max
-  const word = (v) => v === null || integer(v, 15)
-  const validName = (v) =>
-    typeof v === 'string' &&
-    v.length > 0 &&
-    v.length <= 64 &&
-    !Object.hasOwn(Object.prototype, v) &&
-    v !== 'current'
-  let count = 0
-  function check(g, depth) {
-    if (depth > 12 || !Array.isArray(g.nodes) || !Array.isArray(g.wires) || (count += g.nodes.length) > 4000)
-      throw Error()
-    const nodes = new Map()
-    for (const n of g.nodes) {
-      if (
-        !integer(n.id) ||
-        nodes.has(n.id) ||
-        !validName(n.type) ||
-        typeof n.label !== 'string' ||
-        n.label.length > 20 ||
-        !Number.isFinite(n.x) ||
-        !Number.isFinite(n.y) ||
-        Math.abs(n.x) > 1e6 ||
-        Math.abs(n.y) > 1e6 ||
-        !integer(n.layer, 2) ||
-        !integer(n.rotation, 3) ||
-        !word(n.value) ||
-        !word(n.q) ||
-        !word(n.edge) ||
-        !Array.isArray(n.ram) ||
-        n.ram.length !== 16 ||
-        !n.ram.every(word)
-      )
-        throw Error()
-      if (n.type === 'Via' ? !integer(n.target, 2) || n.target === n.layer : n.target !== undefined)
-        throw Error()
-      if (n.private !== undefined && (n.type !== 'Lamp' || typeof n.private !== 'boolean')) throw Error()
-      if (Object.hasOwn(catalog, n.type)) {
-        if (n.graph || (n.type === 'Input' && !integer(n.value, 1))) throw Error()
-      } else {
-        check(n.graph, depth + 1)
-        if (
-          ports(n)
-            .slice(0, 2)
-            .some((list) => !list.length || list.length > 4)
-        )
-          throw Error()
-      }
-      nodes.set(n.id, n)
-    }
-    const driven = new Set()
-    for (const w of g.wires) {
-      const from = nodes.get(w.from),
-        to = nodes.get(w.to)
-      const destination = w.to + ':' + w.input
-      if (
-        !from ||
-        !to ||
-        !integer(w.input, ports(to)[0].length - 1) ||
-        !integer(w.output, ports(from)[1].length - 1) ||
-        (w.route !== undefined && !routeTypes.includes(w.route)) ||
-        driven.has(destination) ||
-        (from.target ?? from.layer) !== to.layer
-      )
-        throw Error()
-      driven.add(destination)
-    }
-  }
-  if (
-    !validName(root.name) ||
-    !integer(root.tick) ||
-    !integer(root.next) ||
-    !root.templates ||
-    Array.isArray(root.templates) ||
-    typeof root.templates !== 'object'
-  )
-    throw Error()
-  if (root.ring !== undefined) {
-    const { count, manual, progress, automatic } = root.ring
-    if (
-      !integer(count, maxMarks) ||
-      !count ||
-      !integer(progress, count) ||
-      typeof automatic !== 'boolean' ||
-      !Array.isArray(manual) ||
-      manual.length > count ||
-      !manual.every((i) => integer(i, count - 1)) ||
-      new Set(manual).size !== manual.length
-    )
-      throw Error()
-  }
-  check(root, 0)
-  if (root.nodes.some((n) => n.id >= root.next)) throw Error()
-  for (const [name, block] of Object.entries(root.templates)) {
-    if (!validName(name) || name in catalog) throw Error()
-    check(block, 1)
-    if (
-      ports({ graph: block })
-        .slice(0, 2)
-        .some((list) => !list.length || list.length > 4)
-    )
-      throw Error()
-  }
-  simulate(root, root.tick)
+window.onresize = () => {
+  fit()
+  draw()
 }

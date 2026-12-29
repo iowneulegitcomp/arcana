@@ -269,3 +269,51 @@ assert.throws(() => rotateCopies(quadrant, quadrant, [1, 1]))
 assert.equal(quadrant.nodes.length, 2)
 console.log('ARCANA logic, formation, ring and routing checks passed')
 console.log('Generated four-bit adder: ' + checked + '/512 cases passed')
+const { buildDemo } = require('./demonstrations')
+const layered = buildDemo('Layered counter')
+simulate(layered, 1, true)
+assert.equal(layered.nodes.at(-1).outputs[0], 1)
+const cascade = buildDemo('Carry cascade')
+simulate(cascade, 0)
+assert.deepEqual(
+  cascade.nodes.slice(-2).map((n) => n.outputs[0]),
+  [0, 1],
+)
+const wheel = buildDemo('Astral wheel')
+assert.equal(wheel.nodes.length, 101)
+for (let t = 1; t <= 24; t++) {
+  simulate(wheel, t, true)
+  const stage = Math.ceil(t / 2)
+  assert.deepEqual(litMarks(wheel), new Set([stage % 12]))
+  assert.equal(wheel.nodes.filter((n) => n.type === 'Lamp' && n.outputs[0]).length, stage)
+}
+wheel.nodes.find((n) => n.label === 'Reset').value = 1
+simulate(wheel, 25, true)
+assert.equal(wheel.nodes.filter((n) => n.type === 'Lamp' && n.outputs[0]).length, 0)
+assert.equal(litMarks(wheel).size, 0)
+console.log('Layered counter, carry cascade and 101-rune wheel passed')
+const { validate, encodeBoard } = require('./storage')
+layered.tick = 1
+wheel.tick = 25
+vault.tick = 2
+for (const board of [layered, cascade, wheel, generated, vault]) {
+  const encoded = encodeBoard(board)
+  const restored = validate(JSON.parse(encoded))
+  assert.equal(encodeBoard(restored), encoded)
+  assert.deepEqual(
+    restored.nodes.map((n) => n.outputs),
+    board.nodes.map((n) => n.outputs),
+  )
+}
+const legacy = example('Half adder')
+delete legacy.ring
+assert.equal(validate(legacy).ring.count, 12)
+const bad = structuredClone(layered)
+bad.wires.push({ ...bad.wires[0] })
+assert.throws(() => validate(bad))
+assert.throws(() => validate({ ...layered, version: 2 }))
+assert.throws(() => validate({ ...layered, ring: { count: 0 } }))
+const broken = structuredClone(layered)
+broken.wires[0].to = 99
+assert.throws(() => validate(broken))
+console.log('Five round trips, legacy migration and malformed board checks passed')

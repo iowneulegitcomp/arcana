@@ -172,6 +172,35 @@ h2 {
   border-color: #8a714d;
   background: #292337;
 }
+#book {
+  width: 100%;
+  margin-bottom: 12px;
+}
+#grimoire {
+  width: min(90vw, 620px);
+}
+#grimoire h2 {
+  margin-bottom: 0;
+}
+#grimoire .line {
+  margin-bottom: 12px;
+}
+#grimoire label {
+  margin: 0;
+}
+#grimoire #switches,
+#practice-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#grimoire #entry-detail {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+#grimoire .diagram {
+  max-height: 38vh;
+}
 #forge,
 #interior {
   width: min(94vw, 820px);
@@ -414,6 +443,16 @@ h3 {
 }
 .tiny .caption {
   display: none;
+}
+.tiny .trace,
+.tiny .rune g {
+  filter: none !important;
+}
+.tiny .flow {
+  display: none;
+}
+.tiny .rune .port {
+  opacity: 0.4;
 }
 .high {
   color: var(--gold);
@@ -822,6 +861,38 @@ dialog h2 {
 }
 #title {
   color: var(--gold);
+}
+.contrast {
+  --paper: white;
+  --muted: #e4e9f7;
+  --line: #7180a3;
+}
+.contrast #stage {
+  background: #02050c;
+}
+.contrast #board * {
+  filter: none !important;
+}
+.contrast .trace {
+  stroke-width: 3.5;
+}
+.contrast .flow {
+  display: none;
+}
+.contrast #circle {
+  opacity: 0.6;
+}
+.contrast .mark .bar {
+  stroke: #b1ab9d;
+}
+.contrast .mark.lit .bar {
+  stroke: #ffdd70;
+}
+.contrast p {
+  color: white;
+}
+.contrast .tile {
+  color: white;
 }
 @media (max-width: 680px) {
   #right h2,

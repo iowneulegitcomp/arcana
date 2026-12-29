@@ -108,9 +108,20 @@ function sample(n, inputs) {
     n.q = n.type === 'FlipFlop' ? binary(a) : a === null ? null : a & 15
   }
 }
-// Start from unknown and propagate only newly resolved values. The work queue
-// stays bounded by the number of ports even for cycles and long reverse chains.
-function settle(graph, tick, external = [], pending = null) {
+// The editor replaces wire arrays on rewiring and changes node counts on insertion.
+// Keep adjacency outside the saved graph. Signal values are recomputed every pass.
+const plans = new WeakMap()
+function topology(graph) {
+  const cached = plans.get(graph)
+  if (
+    cached &&
+    cached.nodes === graph.nodes &&
+    cached.wires === graph.wires &&
+    cached.entries.length === graph.nodes.length &&
+    cached.links === graph.wires.length &&
+    cached.entries.every((entry, i) => entry.n === graph.nodes[i])
+  )
+    return cached.entries
   const entries = graph.nodes.map((n) => {
     const [inputs, outputs] = ports(n)
     return { n, incoming: Array(inputs.length).fill(null), followers: [], width: outputs.length }
@@ -122,6 +133,13 @@ function settle(graph, tick, external = [], pending = null) {
     target.incoming[wire.input] = { source: source.n, port: wire.output }
     source.followers.push(target)
   }
+  plans.set(graph, { nodes: graph.nodes, wires: graph.wires, entries, links: graph.wires.length })
+  return entries
+}
+// Start from unknown and propagate only newly resolved values. The work queue
+// stays bounded by the number of ports even for cycles and long reverse chains.
+function settle(graph, tick, external = [], pending = null) {
+  const entries = topology(graph)
   let sourceIndex = 0
   const queue = []
   const read = (edge) => (edge ? edge.source.outputs[edge.port] : 0)
@@ -291,4 +309,17 @@ function example(name) {
   return graph
 }
 if (typeof module !== 'undefined')
-  module.exports = { example, simulate, addNode, connect, gate, reset, newRing, advanceRing, litMarks, ports }
+  module.exports = {
+    example,
+    simulate,
+    addNode,
+    connect,
+    gate,
+    reset,
+    newRing,
+    advanceRing,
+    litMarks,
+    ports,
+    catalog,
+    maxMarks,
+  }
