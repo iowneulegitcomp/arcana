@@ -7,8 +7,10 @@
     <link rel="stylesheet" href="style.css" />
     <script defer src="logic.js"></script>
     <script defer src="geometry.js"></script>
+    <script defer src="constructor.js"></script>
     <script defer src="formations.js"></script>
     <script defer src="app.js"></script>
+    <script defer src="studio.js"></script>
   </head>
   <body>
     <header>
@@ -35,6 +37,7 @@
     <main>
       <aside id="library">
         <h2>Rune library</h2>
+        <button id="construct">Construct rune</button>
         <input id="search" type="search" placeholder="Search runes…" aria-label="Search runes" />
         <div id="palette"></div>
       </aside>
@@ -123,6 +126,29 @@
       ><span id="hint">Click a ring mark to light it · Drag between ports to connect</span
       ><span id="saved"></span>
     </footer>
+    <dialog id="forge">
+      <div class="line">
+        <h2 id="forge-title">Construct a rune</h2>
+        <button id="exit-forge">Close</button>
+      </div>
+      <div id="pattern"></div>
+      <div id="preview"></div>
+      <p id="forge-message" role="status"></p>
+      <div class="line">
+        <label>Name <input id="seal-name" maxlength="18" /></label>
+        <button id="seal">Seal</button>
+        <button id="inscribe" class="gold" disabled>Inscribe</button>
+      </div>
+    </dialog>
+    <dialog id="interior">
+      <div class="line">
+        <h2 id="path"></h2>
+        <button id="exit-interior">Close</button>
+      </div>
+      <div id="inside-board"></div>
+      <p id="inner-detail"></p>
+      <div class="line"><button id="up">Parent</button><button id="expand">Expand a copy</button></div>
+    </dialog>
     <dialog id="gallery">
       <div class="line">
         <h2>Rune formations</h2>

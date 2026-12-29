@@ -165,6 +165,94 @@ h2 {
   padding: 8px;
   font-size: 13px;
 }
+#construct {
+  width: 100%;
+  margin-bottom: 10px;
+  color: var(--gold);
+  border-color: #8a714d;
+  background: #292337;
+}
+#forge,
+#interior {
+  width: min(94vw, 820px);
+  padding: 22px;
+}
+#forge h2,
+#interior h2 {
+  margin: 0;
+}
+#forge label {
+  margin-top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#forge label[hidden] {
+  display: none;
+}
+#forge #packing {
+  justify-content: flex-start;
+}
+.ingredients,
+.port-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.ingredients label {
+  justify-content: space-between;
+}
+.ingredients select {
+  max-width: 65%;
+}
+#echo {
+  width: 68px;
+}
+#forge-message {
+  color: var(--gold);
+}
+#seal-name {
+  width: 155px;
+}
+.diagram {
+  width: 100%;
+  max-height: 46vh;
+  background: radial-gradient(ellipse at center, #142039, #070c17);
+  display: block;
+  margin: 16px auto;
+}
+.diagram .rune {
+  cursor: pointer;
+}
+.inscribing > path {
+  stroke-dasharray: 1;
+  animation: inscribe 0.65s ease-out both;
+}
+.inscribing > .rune {
+  animation: emerge 0.45s 0.32s ease-out both;
+}
+@keyframes inscribe {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes emerge {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inscribing > * {
+    animation: none;
+  }
+}
 h3 {
   font-size: 11px;
   text-transform: uppercase;

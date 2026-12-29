@@ -34,7 +34,35 @@ const shapes = {
   Split: 'M-10 0H0L10 -10M0 0 10 10M0 0H10',
   Via: 'M-12 -5 0 -11 12 -5 0 1ZM-12 3 0 10 12 3',
 }
-function glyph(type) {
+function sealGlyph(block) {
+  const [inputs, outputs] = ports({ graph: block })
+  const operations = block.nodes.filter((n) => !['Lamp', 'Input', 'Constant', 'Clock'].includes(n.type))
+  const motifs = operations
+    .slice(0, 6)
+    .map((n, i) => {
+      const angle = (2 * Math.PI * i) / Math.min(6, operations.length) - Math.PI / 2
+      const { x, y } = polar(8, angle)
+      const icon = shapes[n.type] || 'M-9 0A9 9 0 1 0 9 0A9 9 0 1 0 -9 0'
+      return `<g transform="translate(${x} ${y}) scale(.24)"><path d="${icon}" stroke-width="4"/></g>`
+    })
+    .join('')
+  const sockets = [inputs, outputs]
+    .map((list, side) =>
+      list
+        .map((_, i) => {
+          const y = 5 * (i - (list.length - 1) / 2)
+          return `<path d="M${side ? 13 : -13} ${y}h${side ? 4 : -4}"/>`
+        })
+        .join(''),
+    )
+    .join('')
+  return `<g fill="none" stroke="currentColor" stroke-width="1.1">
+    <circle r="14"/><circle r="12" stroke-width=".6"/><circle r="4"/>
+    ${sockets}${motifs}
+  </g>`
+}
+function glyph(type, block = graph.templates[type] || builtIns[type]) {
+  if (block) return sealGlyph(block)
   const inverted = ['NAND', 'NOR', 'XNOR'].includes(type)
   const base = type === 'XNOR' ? 'XOR' : inverted ? type.slice(1) : type
   const path = shapes[base] || 'M-12 0 0 -12 12 0 0 12ZM-6 0 0 -6 6 0 0 6Z'
@@ -83,6 +111,8 @@ const examples = [
   'Blank',
 ]
 const builtIns = Object.fromEntries(Object.keys(formations).map((name) => [name, formationTemplate(name)]))
+builtIns['Half adder'] = blueprint(example('Half adder'))
+builtIns['Full adder'] = blueprint(example('Full adder'))
 let projects = {}
 try {
   projects = JSON.parse(localStorage.getItem(key)) || {}
@@ -411,13 +441,14 @@ function drawWire(w, i) {
     'stroke="transparent" stroke-width="14"/></g>'
   )
 }
-function drawNode(n) {
+function drawNode(n, interactive = true) {
   const outputs = n.outputs
   const v = outputs.includes(null) ? null : outputs.find(Boolean) || 0
   const color = v === null ? '#ff797a' : v ? '#ffd182' : '#6ce5ed'
-  const selectedRing = selected.includes(n.id)
-    ? '<path d="M-49 -36V-49H-36M36 -49H49V-36M49 36V49H36M-36 49H-49V36" fill="none" stroke="#ffebc8" stroke-width="1.8"/>'
-    : ''
+  const selectedRing =
+    interactive && selected.includes(n.id)
+      ? '<path d="M-49 -36V-49H-36M36 -49H49V-36M49 36V49H36M-36 49H-49V36" fill="none" stroke="#ffebc8" stroke-width="1.8"/>'
+      : ''
   const sockets = ports(n)
     .slice(0, 2)
     .map((list, side) =>
@@ -470,13 +501,15 @@ function drawNode(n) {
     '<circle r="43" fill="#0a1020" stroke="' +
     colors[n.layer] +
     '" stroke-opacity=".88" stroke-width="1.5"/>' +
-    '<circle r="38" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="1 5"/>' +
+    (n.graph
+      ? '<circle r="39" fill="none" stroke="currentColor" stroke-width="1.5"/>'
+      : '<circle r="38" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="1 5"/>') +
     '<g transform="rotate(' +
     n.rotation * 90 +
     ') scale(1.85)" style="filter:drop-shadow(0 0 3px ' +
     color +
     '66)">' +
-    glyph(n.type) +
+    glyph(n.type, n.graph) +
     '</g>' +
     sockets +
     '<g class="caption" pointer-events="none" text-anchor="middle" font-size="15" font-weight="600"><text y="68" fill="#e6eaf7" stroke="#080e1b" stroke-width="5" paint-order="stroke">' +
@@ -492,7 +525,10 @@ function draw() {
   drawRing()
   overview()
   $('wires').innerHTML = graph.wires.map(drawWire).join('')
-  $('nodes').innerHTML = graph.nodes.filter(visible).map(drawNode).join('')
+  $('nodes').innerHTML = graph.nodes
+    .filter(visible)
+    .map((n) => drawNode(n))
+    .join('')
   for (const id of ['pointer', 'pan']) $(id).classList.toggle('chosen', tool === id && !placing)
   $('undo').disabled = !undo.length
   $('redo').disabled = !redo.length
@@ -587,8 +623,10 @@ function inspect() {
     panel.innerHTML =
       '<div class="title">' +
       selected.length +
-      ' runes</div><p>Include Input and Lamp runes to define the ports of a reusable formation.</p><button id="group">Save formation</button> <button id="remove">Delete</button>'
-    $('group').onclick = formation
+      ' runes</div><p>Include Input and Lamp runes to define the ports of a reusable formation.</p><button id="group">Save formation</button> <button id="remove">Delete</button><h3>Symmetry</h3><button id="opposite">Opposite</button> <button id="quarters">Fourfold</button>'
+    $('group').onclick = () => startForge(true)
+    $('opposite').onclick = () => repeatSelection([2])
+    $('quarters').onclick = () => repeatSelection([1, 2, 3])
   } else {
     const n = byId(selected[0])
     const [inputs, outputs, description] = ports(n)
@@ -623,45 +661,7 @@ function inspect() {
       waveform(n) +
       '<h3>Actions</h3><button id="rotate">Rotate</button> <button id="remove">Delete</button>' +
       (n.graph ? '<p><button id="inside">View formation</button></p>' : '')
-    if (n.graph)
-      $('inside').onclick = () => {
-        const dialog = document.createElement('dialog')
-        dialog.innerHTML =
-          '<h2>' +
-          escapeText(n.type) +
-          '</h2>' +
-          n.graph.nodes
-            .map(
-              (i) =>
-                '<div class="line">' + escapeText(i.label) + ' ' + i.outputs.map(value).join(' ') + '</div>',
-            )
-            .join('') +
-          '<h3>Connections</h3>' +
-          n.graph.wires
-            .map((w) => {
-              const source = n.graph.nodes.find((i) => i.id === w.from),
-                dest = n.graph.nodes.find((i) => i.id === w.to)
-              return (
-                '<p>' +
-                escapeText(
-                  source.label +
-                    ' / ' +
-                    ports(source)[1][w.output] +
-                    ' → ' +
-                    dest.label +
-                    ' / ' +
-                    ports(dest)[0][w.input],
-                ) +
-                '</p>'
-              )
-            })
-            .join('') +
-          '<button>Close</button>'
-        document.body.append(dialog)
-        dialog.querySelector('button').onclick = () => dialog.close()
-        dialog.onclose = () => dialog.remove()
-        dialog.showModal()
-      }
+    if (n.graph) $('inside').onclick = () => openInside(n)
     $('label').onchange = (e) => {
       checkpoint()
       n.label = e.target.value.trim() || n.type
@@ -724,35 +724,25 @@ function render(settleNow = true) {
   $('project').value = graph.name
   save()
 }
-function formation() {
-  const block = copy()
-  const inputs = block.nodes.filter((n) => n.type === 'Input')
-  const outputs = block.nodes.filter((n) => n.type === 'Lamp')
-  if (!inputs.length || !outputs.length || inputs.length > 4 || outputs.length > 4)
-    return message('Select 1–4 inputs and 1–4 lamps')
-  if (block.wires.some((w) => inputs.some((n) => n.id === w.to))) return message('Inputs must be sources')
-  const name = prompt('Formation name')?.trim()
-  if (!name) return
-  if (
-    !/^[a-z][a-z0-9 _-]{0,17}$/i.test(name) ||
-    name in catalog ||
-    name in graph.templates ||
-    name in builtIns
-  )
-    return message('Choose a unique name of up to 18 characters')
-  checkpoint()
-  reset(block)
-  graph.templates[name] = block
-  palette()
-  placing = name
-  message('Click the board to place ' + name)
-  render()
-}
 function copy() {
   return structuredClone({
     nodes: graph.nodes.filter((n) => selected.includes(n.id)),
     wires: graph.wires.filter((w) => selected.includes(w.from) && selected.includes(w.to)),
   })
+}
+function repeatSelection(turns) {
+  try {
+    const block = rotateCopies(graph, copy(), turns)
+    checkpoint()
+    graph.next += block.nodes.length
+    graph.nodes.push(...block.nodes)
+    graph.wires.push(...block.wires)
+    selected = block.nodes.map((n) => n.id)
+    fit()
+    render()
+  } catch (error) {
+    message(error.message)
+  }
 }
 function paste() {
   if (!clip?.nodes.length) return
@@ -1126,6 +1116,12 @@ board.onkeydown = (e) => {
 document.onkeydown = (e) => {
   if (e.target.matches('input,select') || document.querySelector('dialog[open]')) return
   const shortcuts = {
+    a: () => {
+      cancel()
+      selected = graph.nodes.filter(visible).map((n) => n.id)
+      draw()
+      inspect()
+    },
     z: $('undo').onclick,
     y: $('redo').onclick,
     c: () => {
@@ -1194,6 +1190,7 @@ function validate(root) {
         throw Error()
       if (n.type === 'Via' ? !integer(n.target, 2) || n.target === n.layer : n.target !== undefined)
         throw Error()
+      if (n.private !== undefined && (n.type !== 'Lamp' || typeof n.private !== 'boolean')) throw Error()
       if (Object.hasOwn(catalog, n.type)) {
         if (n.graph || (n.type === 'Input' && !integer(n.value, 1))) throw Error()
       } else {

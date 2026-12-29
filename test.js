@@ -218,4 +218,54 @@ for (const route of routeTypes) {
   const path = routePath({ x: 120, y: 10 }, { x: -55, y: 60 }, route)
   assert.ok(path.startsWith('M120 10') && path.endsWith('-55 60'))
 }
+const { makeAdder, echoPattern, selectedBlueprint, expandedCopy } = require('./constructor')
+const pattern = makeAdder()
+assert.deepEqual(pattern, makeAdder())
+const seed = example('Full adder')
+for (const times of [0, 1.5, 33, -1, NaN])
+  assert.throws(() => echoPattern('Full adder', seed, times, 2, 1, 'Circle'))
+assert.throws(() => echoPattern('Full adder', seed, 4, 3, 1, 'Circle'))
+const generated = example('Blank')
+generated.templates.Sum = pattern
+const adder = addNode(generated, 'Sum', 0, 0)
+const operands = ['Constant', 'Constant', 'Input'].map((type, i) => {
+  const n = addNode(generated, type, -200, 150 * i)
+  connect(generated, n, adder, i)
+  return n
+})
+let checked = 0
+for (let x = 0; x < 16; x++)
+  for (let y = 0; y < 16; y++)
+    for (let carry = 0; carry <= 1; carry++) {
+      operands[0].value = x
+      operands[1].value = y
+      operands[2].value = carry
+      simulate(generated, 0)
+      assert.deepEqual(adder.outputs, [(x + y + carry) & 15, (x + y + carry) >> 4])
+      checked++
+    }
+assert.equal(checked, 512)
+const selected = example('Half adder')
+const ids = selected.nodes.map((n) => n.id)
+assert.throws(() => selectedBlueprint(selected, ids.slice(1), new Set(ids)))
+const smallSeal = selectedBlueprint(selected, ids, new Set([ids[1], ids[4]]))
+assert.deepEqual(
+  smallSeal.nodes.filter((n) => n.type === 'Input').map((n) => n.label),
+  ['B'],
+)
+const expansion = expandedCopy(selected, smallSeal, 1000, 0)
+assert.ok(expansion.nodes.every((n) => n.id >= selected.next))
+assert.ok(expansion.wires.every((w) => w.from >= selected.next && w.to >= selected.next))
+const { rotateCopies } = require('./constructor')
+const quadrant = example('Blank')
+const first = addNode(quadrant, 'Input', 190, 150)
+const last = addNode(quadrant, 'Lamp', 320, 150)
+connect(quadrant, first, last)
+const repeats = rotateCopies(quadrant, quadrant, [1, 2, 3])
+assert.equal(repeats.nodes.length, 6)
+assert.equal(repeats.wires.length, 3)
+assert.deepEqual([repeats.nodes[0].x, repeats.nodes[0].y], [-150, 190])
+assert.throws(() => rotateCopies(quadrant, quadrant, [1, 1]))
+assert.equal(quadrant.nodes.length, 2)
 console.log('ARCANA logic, formation, ring and routing checks passed')
+console.log('Generated four-bit adder: ' + checked + '/512 cases passed')

@@ -31,7 +31,7 @@ const ports = (n) =>
   n.graph
     ? [
         n.graph.nodes.filter((i) => i.type === 'Input').map((i) => i.label),
-        n.graph.nodes.filter((i) => i.type === 'Lamp').map((i) => i.label),
+        n.graph.nodes.filter((i) => i.type === 'Lamp' && !i.private).map((i) => i.label),
         'Reusable formation with independent state.',
       ]
     : catalog[n.type]
@@ -110,7 +110,7 @@ function sample(n, inputs) {
 }
 // Start from unknown and propagate only newly resolved values. The work queue
 // stays bounded by the number of ports even for cycles and long reverse chains.
-function settle(graph, tick, external = [], pending = []) {
+function settle(graph, tick, external = [], pending = null) {
   const entries = graph.nodes.map((n) => {
     const [inputs, outputs] = ports(n)
     return { n, incoming: Array(inputs.length).fill(null), followers: [], width: outputs.length }
@@ -136,7 +136,7 @@ function settle(graph, tick, external = [], pending = []) {
       entry.queued = true
       queue.push(entry)
     }
-    if (memoryTypes.includes(n.type)) pending.push(n)
+    if (pending && memoryTypes.includes(n.type)) pending.push(n)
   }
   for (let i = 0; i < queue.length; i++) {
     const entry = queue[i]
@@ -147,7 +147,9 @@ function settle(graph, tick, external = [], pending = []) {
     if (n.graph) {
       // Only final settled module inputs are sampled, once per tick.
       settle(n.graph, tick, values)
-      out = n.graph.nodes.filter((child) => child.type === 'Lamp').map((child) => child.outputs[0])
+      out = n.graph.nodes
+        .filter((child) => child.type === 'Lamp' && !child.private)
+        .map((child) => child.outputs[0])
     } else if (n.type === 'RAM') out = [values[0] === null ? null : n.ram[values[0] & 15]]
     else out = gate(n.type, values)
     if (out.every((v, j) => v === n.outputs[j])) continue
@@ -160,7 +162,7 @@ function settle(graph, tick, external = [], pending = []) {
   }
   for (const { n, incoming } of entries) {
     n.inputs = incoming.map(read)
-    if (n.graph) settle(n.graph, tick, n.inputs, pending)
+    if (n.graph && pending) settle(n.graph, tick, n.inputs, pending)
   }
 }
 const maxMarks = 96
@@ -188,7 +190,7 @@ function litMarks(graph) {
 }
 function simulate(graph, tick, advance = false) {
   const pending = []
-  settle(graph, tick, [], pending)
+  settle(graph, tick, [], advance ? pending : null)
   if (advance) {
     if (graph.ring?.automatic) advanceRing(graph.ring)
     pending.forEach((n) => sample(n, n.inputs))
@@ -289,4 +291,4 @@ function example(name) {
   return graph
 }
 if (typeof module !== 'undefined')
-  module.exports = { example, simulate, addNode, connect, gate, reset, newRing, advanceRing, litMarks }
+  module.exports = { example, simulate, addNode, connect, gate, reset, newRing, advanceRing, litMarks, ports }
