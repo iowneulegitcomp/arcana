@@ -184,6 +184,26 @@ function settle(graph, tick, external = [], pending = null) {
   }
 }
 const maxMarks = 96
+function findUnknown(graph) {
+  const issues = []
+  function scan(block, root = null, path = []) {
+    for (const n of block.nodes) {
+      const names = [...path, n.label]
+      if (n.graph) scan(n.graph, root || n, names)
+      if (n.outputs.includes(null) || n.inputs.includes(null)) {
+        const reason =
+          n.type === 'Latch' && n.inputs.every((v) => v)
+            ? 'Set and Reset are both high.'
+            : n.inputs.includes(null)
+              ? 'An incoming signal is unknown.'
+              : 'The output is unknown.'
+        issues.push({ id: (root || n).id, path: names.join(' / '), reason })
+      }
+    }
+  }
+  scan(graph)
+  return issues
+}
 function newRing() {
   return { count: 12, manual: [], progress: 0, automatic: false }
 }
@@ -322,4 +342,5 @@ if (typeof module !== 'undefined')
     ports,
     catalog,
     maxMarks,
+    findUnknown,
   }

@@ -642,13 +642,15 @@ function inspect() {
     panel.innerHTML =
       '<div class="title">' +
       selected.length +
-      ' runes</div><p>Include Input and Lamp runes to define the ports of a reusable formation.</p><button id="group">Save formation</button> <button id="remove">Delete</button><h3>Symmetry</h3><button id="opposite">Opposite</button> <button id="quarters">Fourfold</button>'
+      ' runes</div><p>Include Input and Lamp runes to define the ports of a reusable formation.</p><button id="group">Save formation</button> <button id="remove">Delete</button><h3>Repeat</h3><button id="duplicate">Duplicate</button> <button id="opposite">Opposite</button> <button id="quarters">Fourfold</button>'
     $('group').onclick = () => startForge(true)
+    $('duplicate').onclick = () => paste(copy())
     $('opposite').onclick = () => repeatSelection([2])
     $('quarters').onclick = () => repeatSelection([1, 2, 3])
   } else {
     const n = byId(selected[0])
     const [inputs, outputs, description] = ports(n)
+    const missing = inputs.filter((_, i) => !graph.wires.some((w) => w.to === n.id && w.input === i))
     const rows = (names, values) =>
       names.map((label, i) => '<div class="line">' + escapeText(label) + value(values[i]) + '</div>').join('')
     panel.innerHTML =
@@ -674,6 +676,7 @@ function inspect() {
           '"></div>'
         : '') +
       (inputs.length ? '<h3>Inputs</h3>' + rows(inputs, n.inputs) : '') +
+      (missing.length ? '<p>Unconnected · ' + escapeText(missing.join(', ')) + ' read 0</p>' : '') +
       (outputs.length ? '<h3>Outputs</h3>' + rows(outputs, n.outputs) : '') +
       (n.type === 'Input' ? '<button id="toggle">Toggle input</button>' : '') +
       truth(n) +
@@ -719,6 +722,9 @@ function render(settleNow = true) {
   inspect()
   $('tick').textContent = 'Tick ' + graph.tick
   $('status').textContent = graph.nodes.length + ' runes  /  ' + graph.wires.length + ' wires'
+  const issues = findUnknown(graph)
+  $('diagnostics').hidden = !issues.length
+  $('diagnostics').textContent = issues.length + ' unknown'
   const rows = layerNames
     .map(
       (name, i) =>
@@ -743,44 +749,63 @@ function render(settleNow = true) {
   if ($('project').innerHTML !== options) $('project').innerHTML = options
   $('project').value = graph.name
 }
+$('diagnostics').onclick = () => {
+  pause()
+  $('issue-list').replaceChildren()
+  for (const issue of findUnknown(graph)) {
+    const button = document.createElement('button')
+    button.textContent = issue.path + ' · ' + issue.reason
+    button.onclick = () => {
+      $('issues').close()
+      cancel()
+      const node = byId(issue.id)
+      selected = [node.id]
+      active = node.layer
+      scale = 1
+      offset = { x: -node.x, y: -node.y }
+      transform()
+      render()
+      $('nodes')
+        .querySelector('[data-id="' + node.id + '"]')
+        .focus()
+    }
+    $('issue-list').append(button)
+  }
+  $('issues').showModal()
+}
+$('close-issues').onclick = () => $('issues').close()
 function copy() {
   return structuredClone({
     nodes: graph.nodes.filter((n) => selected.includes(n.id)),
     wires: graph.wires.filter((w) => selected.includes(w.from) && selected.includes(w.to)),
   })
 }
-function repeatSelection(turns) {
-  try {
-    const block = rotateCopies(graph, copy(), turns)
-    checkpoint()
-    graph.next += block.nodes.length
-    graph.nodes.push(...block.nodes)
-    graph.wires.push(...block.wires)
-    selected = block.nodes.map((n) => n.id)
-    fit()
-    render()
-  } catch (error) {
-    message(error.message)
-  }
-}
-function paste() {
-  if (!clip?.nodes.length) return
-  const block = structuredClone(clip)
-  let delta = 110
-  while (block.nodes.some((n) => collision(n.x + delta, n.y, n.layer))) delta += 110
+function insertBlock(block) {
+  checkEdit(graph, block.nodes)
   checkpoint()
-  const map = new Map()
-  for (const n of block.nodes) {
-    map.set(n.id, graph.next)
-    n.id = graph.next++
-    n.x += delta
-    graph.nodes.push(n)
-  }
-  for (const w of block.wires) graph.wires.push({ ...w, from: map.get(w.from), to: map.get(w.to) })
+  graph.next += block.nodes.length
+  graph.nodes.push(...block.nodes)
+  graph.wires.push(...block.wires)
   selected = block.nodes.map((n) => n.id)
   selectedWire = null
   fit()
   render()
+}
+function repeatSelection(turns) {
+  try {
+    insertBlock(rotateCopies(graph, copy(), turns))
+  } catch (error) {
+    message(error.message)
+  }
+}
+function paste(block = clip) {
+  if (!block?.nodes.length) return
+  const delta = Math.max(0, ...graph.nodes.map((n) => n.x)) - Math.min(...block.nodes.map((n) => n.x)) + 150
+  try {
+    insertBlock(expandedCopy(graph, block, delta, 0))
+  } catch (error) {
+    message(error.message)
+  }
 }
 function collision(x, y, layer, ignore = []) {
   return graph.nodes.some(
@@ -796,10 +821,21 @@ function place(type, at) {
     return
   const { x, y } = snapPoint(at, scale)
   if (collision(x, y, active)) return message('Leave space between runes')
+  const templates = { ...graph.templates }
+  if (Object.hasOwn(builtIns, type) && !Object.hasOwn(templates, type))
+    templates[type] = structuredClone(builtIns[type])
+  const proposed = { nodes: [], next: graph.next, templates }
+  const n = addNode(proposed, type, x, y, type, active)
+  try {
+    checkEdit(graph, [n], templates)
+  } catch (error) {
+    return message(error.message)
+  }
   checkpoint()
-  if (Object.hasOwn(builtIns, type) && !Object.hasOwn(graph.templates, type))
-    graph.templates[type] = structuredClone(builtIns[type])
-  selected = [addNode(graph, type, x, y, type, active).id]
+  graph.templates = templates
+  graph.nodes.push(n)
+  graph.next = proposed.next
+  selected = [n.id]
   cancel()
   render()
 }

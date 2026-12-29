@@ -1,5 +1,7 @@
 # ARCANA
 
+[Launch ARCANA on GitHub Pages](https://iowneulegitcomp.github.io/arcana/)
+
 A browser-based runic circuit sandbox. Keep all the JavaScript and CSS files beside `index.html` and open it in a modern browser. The app runs offline without a build step or runtime dependencies. Refresh an existing tab after updating. Browser storage is specific to the browser and origin. Export your work before moving the files.
 
 ## Discover a rune
@@ -63,7 +65,8 @@ The **Formations** section of the library contains compact versions of all six c
 - Click a library rune and then click the board, or drag it into place. Placement snaps to a grid or to nearby rings.
 - Drag from an output diamond to an input circle. You can also click the two ports in succession. A new wire replaces the input's previous driver. Crossings are independent.
 - Select a wire to choose Auto, Curve, Arc or Radial. Arc follows a concentric circle and Radial passes through the center. These choices affect only geometry.
-- Use Ctrl+A to select visible runes. Choose Opposite or Fourfold in the group inspector to copy an arrangement around the center. Only internal connections are copied. Overlaps cancel the operation.
+- Use Ctrl+A to select visible runes. Duplicate copies a selection to the right of the board. Choose Opposite or Fourfold in the group inspector to copy an arrangement around the center. Only internal connections are copied. Overlaps cancel the operation.
+- When a signal is unknown, click the count in the footer. Choose a diagnostic to center the affected rune. The inspector lists unconnected inputs and their default value.
 - Use the question mark to enable high contrast without glow. Press Enter or Space on a focused rune to select it or toggle an input.
 - Drag runes to move them. Drag a rectangle on empty space or Shift-click to select several. Press R to rotate or Delete to remove. Ctrl+C and Ctrl+V copy and paste a selection with its internal connections. Ctrl+Z and Ctrl+Y undo and redo edits.
 - Scroll to zoom. Use the hand tool or middle mouse button to pan. Click the zoom percentage to fit the circuit. The overview appears when a circuit extends beyond the viewport.

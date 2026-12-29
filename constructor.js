@@ -8,11 +8,20 @@ const maxExpanded = 4000
 function checkSize(block, depth = 1) {
   if (depth > maxDepth) throw Error('A seal can nest at most 12 levels.')
   let count = block.nodes.length
+  if (count > maxExpanded) throw Error('This pattern exceeds 4,000 expanded runes.')
   for (const n of block.nodes) {
     if (n.graph) count += checkSize(n.graph, depth + 1)
     if (count > maxExpanded) throw Error('This pattern exceeds 4,000 expanded runes.')
   }
   return count
+}
+function checkEdit(graph, additions = [], templates = graph.templates) {
+  const count = checkSize({ nodes: [...graph.nodes, ...additions] }, 0)
+  const definitions = Object.values(templates).reduce((sum, block) => sum + checkSize(block), 0)
+  if (count + definitions > maxExpanded)
+    throw Error('This edit would exceed 4,000 runes including saved definitions.')
+  if (additions.some((n) => Math.abs(n.x) > 1e6 || Math.abs(n.y) > 1e6))
+    throw Error('Place the runes closer to the center.')
 }
 function blueprint(block) {
   const result = structuredClone({ nodes: block.nodes, wires: block.wires })
@@ -145,6 +154,7 @@ if (typeof module !== 'undefined')
     echoPattern,
     makeAdder,
     checkSize,
+    checkEdit,
     expandedCopy,
     rotateCopies,
   }

@@ -126,10 +126,18 @@
       </aside>
     </main>
     <footer>
-      <span id="status"></span
+      <span id="status"></span><button id="diagnostics" hidden></button
       ><span id="hint">Click a ring mark to light it · Drag between ports to connect</span
       ><span id="saved"></span>
     </footer>
+    <dialog id="issues">
+      <div class="line">
+        <h2>Unknown signals</h2>
+        <button id="close-issues">Close</button>
+      </div>
+      <p>Choose a rune to locate it. Check for feedback, conflicting latch controls or an unknown input.</p>
+      <div id="issue-list"></div>
+    </dialog>
     <dialog id="grimoire">
       <div class="line">
         <h2>Grimoire</h2>

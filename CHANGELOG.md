@@ -1,5 +1,11 @@
 # ARCANA development record
 
+## Final release
+
+- Added a clickable count for unknown signals, including paths through nested formations. The inspector identifies disconnected inputs and explains their default value.
+- Applied the 4,000-rune and 12-level bounds before placement, duplication, expansion or inscription. Added a Duplicate action for groups and reused the same ID remapping as clipboard paste.
+- Published the static app from the root of the main branch on GitHub Pages. The offline ZIP uses the same files. Browser-local project data stays on its original browser and origin.
+
 ## Baseline
 
 The Git tag `arcana-baseline` points to 51a8789. The portable baseline bundle preserves that history. The application already ran directly in a browser using HTML, CSS, SVG and plain JavaScript. It had a three-layer editor, a tick simulator, local storage, JSON import and export, manual grouping, a programmable outer ring and six reusable examples.

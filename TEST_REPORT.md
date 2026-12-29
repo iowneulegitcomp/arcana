@@ -22,6 +22,9 @@ The baseline test suite passed, then two additional probes reproduced the unknow
 
 ## Browser observations
 
+- Release checks confirmed that simultaneous Set and Reset produces a latch diagnostic and a downstream lamp diagnostic. Selecting the latch entry centered it. Turning Reset off and stepping cleared the warnings. Duplicate changed the half-adder from 6 runes and 6 wires to 12 of each. Undo restored the initial counts. The test browser intercepted Ctrl+V, so the keyboard paste shortcut remains unverified. Automated tests checked the underlying copy and ID remapping.
+- The 4,000-node boundary accepted a board at the limit and rejected an additional node or definition without modifying the original graph.
+
 - Baseline placement, dragging a wire between ports, toggling an input, rotation, undo and redo worked. The memory vault read 9 on Tidal after a step, isolation and reload. The first capture shows the old glyphs and the prominent center engraving.
 - Cycle 1 introduced routing. A stale test-server allowlist initially failed to serve geometry.js and generated a routePath reference error. Updating the server and reloading corrected it. Selecting an arc retained the original signal and undo restored the route.
 - Cycle 2 verified a manual half-adder seal, a 52-rune generated preview, inscription, placement and nested inspection. Expanding a stage increased the board from 7 to 17 runes. Three undos restored the original six. The constructor rejected 33 repetitions.

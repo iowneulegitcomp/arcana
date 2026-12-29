@@ -130,6 +130,12 @@ $('inscribe').onclick = () => {
     $('forge-message').textContent = 'Choose a unique name of up to 18 letters, numbers or spaces.'
     return
   }
+  try {
+    checkEdit(graph, [], { ...graph.templates, [name]: draft })
+  } catch (error) {
+    $('forge-message').textContent = error.message
+    return
+  }
   checkpoint()
   graph.templates[name] = draft
   $('forge').close()
@@ -182,13 +188,13 @@ $('expand').onclick = () => {
   for (const n of copy.nodes) {
     if (n.type === 'Input') n.value = Number(Boolean(n.outputs[0]))
   }
-  checkpoint()
-  graph.next += copy.nodes.length
-  graph.nodes.push(...copy.nodes)
-  graph.wires.push(...copy.wires)
-  selected = copy.nodes.map((n) => n.id)
+  try {
+    insertBlock(copy)
+  } catch (error) {
+    $('inner-detail').textContent = error.message
+    return
+  }
   $('interior').close()
   $('isolate').checked = false
-  fit()
-  render()
+  draw()
 }

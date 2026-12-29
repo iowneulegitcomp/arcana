@@ -317,3 +317,20 @@ const broken = structuredClone(layered)
 broken.wires[0].to = 99
 assert.throws(() => validate(broken))
 console.log('Five round trips, legacy migration and malformed board checks passed')
+const { checkEdit } = require('./constructor')
+const { findUnknown } = require('./logic')
+const large = example('Blank')
+large.nodes = Array.from({ length: 4000 }, (_, i) => ({ id: i + 1 }))
+assert.doesNotThrow(() => checkEdit(large))
+assert.throws(() => checkEdit(large, [{ id: 4001 }]))
+assert.throws(() => checkEdit(large, [], { Test: pattern }))
+assert.equal(large.nodes.length, 4000)
+assert.deepEqual(
+  findUnknown(graph).map((i) => i.path),
+  ['NOT'],
+)
+const conflict = example('SR latch')
+conflict.nodes[1].value = 1
+simulate(conflict, 1, true)
+assert.ok(findUnknown(conflict).some((i) => i.reason === 'Set and Reset are both high.'))
+console.log('Edit limits and signal diagnostics passed')
