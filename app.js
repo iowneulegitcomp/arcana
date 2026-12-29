@@ -1,10 +1,10 @@
 'use strict'
 const $ = (id) => document.getElementById(id)
 const board = $('board')
-const colors = ['#f3ca81', '#69dafa', '#b995ff']
+const colors = ['#d3a769', '#66b9be', '#b49ccf']
 const layerNames = ['Solar', 'Tidal', 'Astral']
 const groups = {
-  'Sources & outputs': ['Input', 'Lamp', 'Clock', 'Constant'],
+  'Sources & outputs': ['Input', 'Lamp', 'Clock', 'Constant', 'Ring'],
   'Logic gates': ['AND', 'OR', 'XOR', 'NOT', 'NAND', 'NOR', 'XNOR'],
   Memory: memoryTypes,
   Arithmetic: ['Add', 'Equal', 'Greater'],
@@ -12,6 +12,7 @@ const groups = {
 }
 const shapes = {
   Input: 'M0 -13 9 0 0 13 -9 0ZM-14 0H14M0 -6V6',
+  Ring: 'M-11 0A11 11 0 1 0 11 0A11 11 0 1 0 -11 0M0 -15V-7M15 0H7M0 15V7M-15 0H-7',
   Lamp: 'M0 -14 3 -4 13 0 3 4 0 14 -3 4 -13 0 -3 -4Z',
   Clock: 'M-13 5H-7V-6H3V5H13M0 -13V-10M0 10V13',
   Constant: 'M-9 -9H9V9H-9ZM0 -13V13M-13 0H13',
@@ -44,10 +45,7 @@ function glyph(type) {
     '</g>'
   )
 }
-const icon = (type) =>
-  '<svg viewBox="-18 -18 36 36"><circle r="16" stroke="currentColor" opacity=".45" fill="none"/>' +
-  glyph(type) +
-  '</svg>'
+const icon = (type) => '<svg viewBox="-18 -18 36 36" aria-hidden="true">' + glyph(type) + '</svg>'
 const escapeText = (txt) =>
   String(txt)
     .replaceAll('&', '&amp;')
@@ -59,12 +57,20 @@ const signal = (v) => (v === null ? 'error' : v ? 'high' : 'low')
 const value = (v) => '<span class="num ' + signal(v) + '">' + display(v) + '</span>'
 const byId = (id) => graph.nodes.find((n) => n.id === id)
 const key = 'arcana-v1'
+const experiments = {
+  ...formations,
+  'Ring counter': {
+    purpose: 'Drive the main ring from a clock and counter.',
+    try: 'Run to fill the ring one mark at a time. Toggle Reset and step to zero the count.',
+  },
+}
 const examples = [
   'Half adder',
   'Full adder',
   'AND gate',
   'SR latch',
   'Counter',
+  'Ring counter',
   ...Object.keys(formations),
   'Blank',
 ]
@@ -74,6 +80,7 @@ try {
   projects = JSON.parse(localStorage.getItem(key)) || {}
 } catch {}
 let graph = projects.current || example('Half adder')
+graph.ring ??= newRing()
 let selected = graph.nodes
   .filter((n) => n.type === 'XOR')
   .slice(0, 1)
@@ -125,10 +132,15 @@ function history(from, to) {
   palette()
   render()
 }
+function setPlayback(running) {
+  $('play').innerHTML = running
+    ? '<svg viewBox="0 0 16 16"><path d="M3 2H6V14H3ZM10 2H13V14H10Z"/></svg>Pause'
+    : '<svg viewBox="0 0 16 16"><path d="M3 1L14 8 3 15Z"/></svg>Run'
+}
 function pause() {
   clearInterval(timer)
   timer = null
-  $('play').textContent = '▶ Run'
+  setPlayback(false)
 }
 function step() {
   if (drag) return
@@ -144,6 +156,7 @@ function step() {
 function load(next) {
   pause()
   graph = next
+  graph.ring ??= newRing()
   $('isolate').checked = false
   $('right').scrollTop = 0
   samples.clear()
@@ -202,37 +215,73 @@ function palette() {
   }
 }
 function decorate() {
-  let stars = '',
-    marks = ''
-  for (let i = 0; i < 310; i++) {
-    const x = (i * 73.913) % 100,
-      y = (i * i * 17.319) % 100
-    stars +=
-      '<circle cx="' +
-      x +
-      '%" cy="' +
-      y +
-      '%" r="' +
-      (i % 7 === 0 ? 1.3 : 0.7) +
-      '" fill="#b9c8ff" opacity="' +
-      (0.15 + (i % 5) * 0.07) +
-      '"/>'
+  // Engraved subdivisions sit inside the interactive outer circumference.
+  const scale = Array.from({ length: 120 }, (_, i) => {
+    const length = i % 10 === 0 ? 14 : i % 5 === 0 ? 9 : 4
+    return `<path transform="rotate(${i * 3})" d="M0 -296v${length}"/>`
+  }).join('')
+  const compass = Array.from({ length: 8 }, (_, i) => {
+    const angle = i * 45
+    const length = i % 2 ? 64 : 99
+    return `<g transform="rotate(${angle})">
+      <path d="M0 -${length} L-7 -12 0 0 7 -12Z"/>
+      <path d="M0 -${length} L-7 -12 0 0Z" fill="currentColor" opacity=".38"/>
+      <path d="M0 -112V-278" stroke-dasharray="2 7" opacity=".6"/>
+      <path d="M0 -278l-4 7 4 7 4 -7Z" fill="currentColor"/>
+    </g>`
+  }).join('')
+  const labels = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
+  const divisions = labels
+    .map((label, i) => {
+      const angle = (i + 1) * 30
+      return `<g transform="rotate(${angle})">
+      <path d="M0 -304V-299"/>
+      <text y="-255" fill="currentColor" stroke="none" text-anchor="middle" font-family="Georgia" font-size="14" letter-spacing="1">${label}</text>
+    </g>`
+    })
+    .join('')
+  $('circle').innerHTML = `<g fill="none" stroke="currentColor" color="#c39662">
+    <circle r="315" stroke="url(#brass)" stroke-width="4"/>
+    <circle r="309" opacity=".65"/>
+    <circle r="301" opacity=".52"/>
+    <g opacity=".8">${scale}</g>
+    <circle r="281" opacity=".6"/>
+    <circle r="277" opacity=".35"/>
+    <g opacity=".85">${divisions}</g>
+    <g opacity=".38">
+      <circle r="243"/><circle r="235" stroke-dasharray="1 4"/>
+      <circle r="180"/><circle r="112"/><circle r="104"/>
+      <path d="M0 -243 210.44 121.5 -210.44 121.5ZM0 243 -210.44 -121.5 210.44 -121.5Z"/>
+      <path d="M-172 -172H172V172H-172Z"/>
+      <circle r="180" cx="63"/><circle r="180" cx="-63"/>
+    </g>
+    <g opacity=".65">${compass}<circle r="9" fill="#1b2425"/><circle r="3" fill="currentColor"/></g>
+  </g>`
+}
+function drawRing() {
+  const { count, automatic } = graph.ring
+  const lit = litMarks(graph)
+  const marks = $('marks')
+  if (marks.childElementCount !== count) {
+    marks.innerHTML = Array.from(
+      { length: count },
+      (_, i) => `
+      <g class="mark" data-index="${i}" transform="rotate(${(i * 360) / count})" role="button" tabindex="0" aria-label="Mark ${i + 1}">
+        <title>Mark ${i + 1}</title>
+        <rect x="-${Math.min(14, 960 / count)}" y="-338" width="${Math.min(28, 1920 / count)}" height="46" fill="transparent"/>
+        <path d="M0 -330V-300" class="rim"/>
+        <path d="M0 -330V-300" class="bar"/>
+      </g>`,
+    ).join('')
   }
-  $('stars').innerHTML = stars
-  for (let i = 0; i < 144; i++) {
-    const long = i % 6 === 0
-    marks += '<g transform="rotate(' + i * 2.5 + ')"><path d="M0 -302V-' + (long ? 290 : 297) + '"/>'
-    if (long) marks += '<path d="M0 -314 3 -309 0 -304 -3 -309Z" fill="currentColor"/>'
-    if (i % 18 === 0) marks += '<path d="M0 -327 5 -316 0 -305 -5 -316Z"/>'
-    marks += '</g>'
+  for (const mark of marks.children) {
+    const active = lit.has(Number(mark.dataset.index))
+    mark.classList.toggle('lit', active)
+    mark.setAttribute('aria-pressed', String(active))
   }
-  $('circle').innerHTML =
-    '<circle r="364" fill="url(#halo)"/><g fill="none" stroke="currentColor" color="#bda271" opacity=".38">' +
-    marks +
-    [315, 305, 287, 279, 235, 180, 112, 104]
-      .map((r) => '<circle r="' + r + '" ' + (r === 235 ? 'stroke-dasharray="3 6"' : '') + '/>')
-      .join('') +
-    '<g opacity=".48"><path d="M0 -279 242 139 -242 139ZM0 279 -242 -139 242 -139Z"/><path d="M0 -287V287M-287 0H287" stroke-dasharray="4 8"/></g></g>'
+  $('lit').textContent = lit.size + ' / ' + count
+  if (document.activeElement !== $('count')) $('count').value = count
+  $('automatic').checked = automatic
 }
 function overview() {
   const map = $('map')
@@ -350,20 +399,21 @@ function trace(a, b) {
     )
   return 'M' + a.x + ' ' + a.y + ' C' + middle + ' ' + a.y + ' ' + middle + ' ' + b.y + ' ' + b.x + ' ' + b.y
 }
+
 function drawWire(w, i) {
   const n = byId(w.from),
     dest = byId(w.to)
   if (!visible(n) || !visible(dest) || ($('isolate').checked && dest.layer !== active)) return ''
   const d = trace(port(n, 1, w.output), port(dest, 0, w.input))
   const v = n.outputs[w.output]
-  const color = v === null ? '#ff8195' : v ? '#ffce75' : '#56c9ef'
+  const color = v === null ? '#f5806e' : v ? '#ffc16a' : '#75bec2'
   const path = '<path d="' + d + '" fill="none" stroke-linecap="round" '
   return (
     '<g class="wire" data-wire="' +
     i +
     '">' +
     path +
-    'stroke="#0c1124" stroke-width="8"/>' +
+    'stroke="#11191a" stroke-width="7"/>' +
     path +
     'class="trace" stroke="' +
     color +
@@ -371,7 +421,7 @@ function drawWire(w, i) {
     (w === selectedWire ? 5 : 2.4) +
     '" style="filter:drop-shadow(0 0 4px ' +
     color +
-    '88)"/>' +
+    '44)"/>' +
     (v ? path + 'stroke="#fff3d1" stroke-width="3" stroke-dasharray="3 51" class="flow"/>' : '') +
     path +
     'stroke="transparent" stroke-width="14"/></g>'
@@ -380,7 +430,7 @@ function drawWire(w, i) {
 function drawNode(n) {
   const outputs = n.outputs
   const v = outputs.includes(null) ? null : outputs.find(Boolean) || 0
-  const color = v === null ? '#ff8195' : v ? '#ffd385' : '#79dcff'
+  const color = v === null ? '#f5806e' : v ? '#ffca78' : '#8acece'
   const selectedRing = selected.includes(n.id)
     ? '<circle r="51" fill="none" stroke="#fff2cf" stroke-dasharray="5 4" stroke-width="1.5"/>'
     : ''
@@ -391,7 +441,7 @@ function drawNode(n) {
         .map((label, i) => {
           const at = port(n, side, i)
           const val = side ? n.outputs[i] : n.inputs[i]
-          const tint = val === null ? '#ff8195' : val ? '#ffce75' : '#68dbff'
+          const tint = val === null ? '#f5806e' : val ? '#ffc16a' : '#8acece'
           return (
             '<g transform="translate(' +
             (at.x - n.x) +
@@ -410,7 +460,7 @@ function drawNode(n) {
             ' stroke="' +
             tint +
             '" fill="' +
-            (val ? tint : '#0e1429') +
+            (val ? tint : '#11191a') +
             '" stroke-width="2"/></g>'
           )
         })
@@ -429,13 +479,11 @@ function drawNode(n) {
     color +
     '">' +
     selectedRing +
-    '<circle r="43" fill="#11172a" stroke="' +
+    '<circle r="43" fill="#10191a" stroke="' +
     colors[n.layer] +
-    '" stroke-opacity=".62" stroke-width="1.5"/>' +
-    '<circle r="37" fill="currentColor" fill-opacity=".07" stroke="currentColor" style="filter:drop-shadow(0 0 7px ' +
-    color +
-    '88)"/>' +
-    '<circle r="32" stroke="currentColor" stroke-dasharray="2 5" opacity=".5" fill="none"/>' +
+    '" stroke-opacity=".88" stroke-width="1.5"/>' +
+    '<circle r="39" fill="currentColor" fill-opacity=".055" stroke="currentColor" stroke-opacity=".8"/>' +
+    '<path d="M0 -39V-34M0 39V34M-39 0H-34M39 0H34" stroke="currentColor" stroke-width="1.5"/>' +
     '<g transform="rotate(' +
     n.rotation * 90 +
     ') scale(1.85)" style="filter:drop-shadow(0 0 3px ' +
@@ -444,15 +492,16 @@ function drawNode(n) {
     glyph(n.type) +
     '</g>' +
     sockets +
-    '<g class="caption" pointer-events="none" text-anchor="middle" font-size="15" font-weight="600"><text y="68" fill="#e6eaf7" stroke="#0d1223" stroke-width="5" paint-order="stroke">' +
+    '<g class="caption" pointer-events="none" text-anchor="middle" font-size="15" font-weight="600"><text y="68" fill="#e6eaf7" stroke="#11191a" stroke-width="5" paint-order="stroke">' +
     label +
     '</text>' +
-    '<text y="-55" font-size="14" fill="currentColor" stroke="#0d1223" stroke-width="4" paint-order="stroke">' +
+    '<text y="-55" font-size="14" fill="currentColor" stroke="#11191a" stroke-width="4" paint-order="stroke">' +
     outputs.map(display).join(' · ') +
     '</text></g></g>'
   )
 }
 function draw() {
+  drawRing()
   overview()
   $('wires').innerHTML = graph.wires.map(drawWire).join('')
   $('nodes').innerHTML = graph.nodes.filter(visible).map(drawNode).join('')
@@ -495,7 +544,7 @@ function waveform(n) {
             const v = row[i],
               x = j * 12
             const y = v === null ? 16 : 30 - v * 1.8
-            const color = v === null ? '#ff8195' : v ? '#ffce75' : '#56c9ef'
+            const color = v === null ? '#f5806e' : v ? '#ffc16a' : '#75bec2'
             return (
               '<path d="M' +
               x +
@@ -514,7 +563,7 @@ function waveform(n) {
         return (
           '<div class="line">' +
           escapeText(names[i] || 'Lamp') +
-          '</div><svg viewBox="0 0 192 36" width="100%" style="background:#0b1020">' +
+          '</div><svg viewBox="0 0 192 36" width="100%" style="background:#101616">' +
           bars +
           '</svg>'
         )
@@ -645,7 +694,7 @@ function inspect() {
 }
 function render() {
   simulate(graph, graph.tick)
-  const experiment = formations[graph.name]
+  const experiment = experiments[graph.name]
   $('experiment').hidden = !experiment
   if (experiment) {
     $('experiment-title').textContent = graph.name
@@ -664,7 +713,7 @@ function render() {
         i +
         '"><b style="color:' +
         colors[i] +
-        '">◈</b> ' +
+        '">■</b> ' +
         name +
         '<span>' +
         graph.nodes.filter((n) => n.layer === i).length +
@@ -770,6 +819,48 @@ function rotate() {
   for (const id of selected) byId(id).rotation = (byId(id).rotation + 1) % 4
   render()
 }
+function toggleMark(index) {
+  if (!graph.ring.manual.includes(index) && litMarks(graph).has(index))
+    return message('Mark is lit by a sequence or wire')
+  checkpoint()
+  const ring = graph.ring
+  if (ring.manual.includes(index)) ring.manual = ring.manual.filter((i) => i !== index)
+  else ring.manual.push(index)
+  render()
+}
+$('marks').onkeydown = (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    toggleMark(Number(e.target.dataset.index))
+  }
+}
+$('count').onchange = (e) => {
+  const count = Math.max(1, Math.min(maxMarks, Math.round(Number(e.target.value))))
+  e.target.value = count
+  if (count === graph.ring.count) return
+  checkpoint()
+  graph.ring.count = count
+  graph.ring.manual = graph.ring.manual.filter((i) => i < count)
+  graph.ring.progress = Math.min(graph.ring.progress, count)
+  render()
+}
+$('automatic').onchange = (e) => {
+  checkpoint()
+  graph.ring.automatic = e.target.checked
+  render()
+}
+$('advance').onclick = () => {
+  checkpoint()
+  advanceRing(graph.ring)
+  render()
+}
+$('clear-ring').onclick = () => {
+  checkpoint()
+  graph.ring.manual = []
+  graph.ring.progress = 0
+  graph.ring.automatic = false
+  render()
+}
 function toggle(n) {
   checkpoint()
   n.value = 1 - n.value
@@ -807,6 +898,8 @@ board.onpointerdown = (e) => {
   if (e.button === 2) return
   const at = point(e)
   if (placing) return place(placing, at)
+  const mark = e.target.closest('.mark')
+  if (mark && tool === 'pointer' && e.button === 0 && !wire) return toggleMark(Number(mark.dataset.index))
   const hit = e.target.closest('.rune')
   const link = e.target.closest('.wire')
   const p = socket(e.target)
@@ -953,7 +1046,7 @@ $('examples').onclick = () => {
   $('gallery').showModal()
 }
 $('dismiss').onclick = () => $('gallery').close()
-for (const [name, recipe] of Object.entries(formations)) {
+for (const [name, recipe] of Object.entries(experiments)) {
   const button = document.createElement('button')
   button.innerHTML =
     '<strong>' + escapeText(name) + '</strong><span>' + escapeText(recipe.purpose) + '</span>'
@@ -965,14 +1058,14 @@ for (const [name, recipe] of Object.entries(formations)) {
 }
 $('restart').onclick = () => {
   const before = structuredClone(graph)
-  load(buildExample(graph.name))
+  load(Object.hasOwn(formations, graph.name) ? buildExample(graph.name) : example(graph.name))
   checkpoint(before)
   draw()
 }
 $('play').onclick = () => {
   if (timer) return pause()
   timer = setInterval(step, 500)
-  $('play').textContent = 'Ⅱ Pause'
+  setPlayback(true)
 }
 $('step').onclick = () => {
   pause()
@@ -981,6 +1074,7 @@ $('step').onclick = () => {
 $('reset').onclick = () => {
   pause()
   samples.clear()
+  graph.ring.progress = 0
   graph.tick = 0
   reset(graph)
   render()
@@ -1048,6 +1142,7 @@ document.onkeydown = (e) => {
     action()
   }
 }
+setPlayback(false)
 decorate()
 palette()
 fit()
@@ -1130,6 +1225,20 @@ function validate(root) {
     typeof root.templates !== 'object'
   )
     throw Error()
+  if (root.ring !== undefined) {
+    const { count, manual, progress, automatic } = root.ring
+    if (
+      !integer(count, maxMarks) ||
+      !count ||
+      !integer(progress, count) ||
+      typeof automatic !== 'boolean' ||
+      !Array.isArray(manual) ||
+      manual.length > count ||
+      !manual.every((i) => integer(i, count - 1)) ||
+      new Set(manual).size !== manual.length
+    )
+      throw Error()
+  }
   check(root, 0)
   if (root.nodes.some((n) => n.id >= root.next)) throw Error()
   for (const [name, block] of Object.entries(root.templates)) {

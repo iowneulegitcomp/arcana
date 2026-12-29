@@ -125,4 +125,33 @@ for (const name of Object.keys(formations)) {
     )
   }
 }
-console.log('ARCANA logic and formation checks passed')
+const { advanceRing, litMarks } = require('./logic')
+const dial = example('Blank')
+assert.equal(dial.ring.count, 12)
+assert.equal(litMarks(dial).size, 0)
+dial.ring.count = 4
+dial.ring.manual = [2]
+advanceRing(dial.ring)
+assert.deepEqual(litMarks(dial), new Set([0, 2]))
+dial.ring.automatic = true
+for (let tick = 1; tick <= 4; tick++) {
+  simulate(dial, tick, true)
+  assert.equal(dial.ring.progress, (tick + 1) % 5)
+}
+assert.deepEqual(litMarks(dial), new Set([2]))
+const driven = example('Ring counter')
+for (let tick = 1; tick <= 32; tick++) {
+  simulate(driven, tick, true)
+  assert.equal(litMarks(driven).size, Math.min(12, Math.ceil(tick / 2) % 16))
+}
+const signal = example('Blank')
+const sink = addNode(signal, 'Ring', 0, 0)
+const length = addNode(signal, 'Constant', 0, 0)
+const start = addNode(signal, 'Constant', 0, 0)
+length.value = 3
+start.value = 11
+connect(signal, length, sink)
+connect(signal, start, sink, 1)
+simulate(signal, 0)
+assert.deepEqual(litMarks(signal), new Set([11, 0, 1]))
+console.log('ARCANA logic, formation and ring checks passed')

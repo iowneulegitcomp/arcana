@@ -6,6 +6,17 @@ A browser-based runic circuit sandbox. Open `index.html` in a modern browser. Th
 
 Click A and B to change the inputs. Sum is the XOR of the two inputs and Carry is their AND. Select XOR to see the highlighted truth table row. The circuit menu also includes a full adder, an AND gate, an SR latch, a 4-bit counter and a blank board.
 
+## Main ring
+
+The outer ring has 12 marks by default. Set **Marks** to any whole number from 1 to 96. The first mark is at the top and the rest are spaced evenly clockwise.
+
+- Click a mark to toggle its light. With keyboard focus on a mark, press Enter or Space.
+- **Next mark** lights the next position clockwise. After the last one, the next advance clears the sequence.
+- Check **Advance on tick** to advance with **Step** or **Run**. The sequence repeats. **Clear** stops it and clears manual lights. **Reset** returns the sequence to the beginning and clears circuit memory.
+- Try **Examples → Ring counter** to see a circuit drive the marks. The **Ring** rune lights the first *Count* marks, starting *Offset* positions clockwise from the top. For example, a count of 3 and an offset of 11 on a 12-mark ring light marks 12, 1 and 2.
+
+Manual lights, the sequence and circuit signals combine. A mark stays lit while any of these sources is active. The ring settings travel with each saved circuit and JSON export.
+
 ## Six playable formations
 
 Choose **Examples** and open a circuit to see its wiring and an experiment in the inspector. The app saves each board locally. **Start fresh** restores the original example. Undo restores the previous board.

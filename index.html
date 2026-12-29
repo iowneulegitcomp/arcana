@@ -21,8 +21,9 @@
       <div class="project"><select id="project" aria-label="Circuit"></select></div>
       <button id="examples">Examples</button>
       <div class="controls">
-        <button id="play" class="gold">▶ Run</button><button id="step" title="Advance one tick">Step</button
-        ><button id="reset" title="Reset clock and memory">Reset</button><span id="tick"></span>
+        <button id="play" class="gold">Run</button>
+        <button id="step" title="Advance one tick">Step</button>
+        <button id="reset" title="Reset clock and memory">Reset</button><span id="tick"></span>
       </div>
       <div class="actions">
         <button id="open">Import</button><button id="save">Export</button
@@ -32,34 +33,50 @@
     </header>
     <main>
       <aside id="library">
-        <h2><span>✧</span> Rune library</h2>
+        <h2>Rune library</h2>
         <input id="search" type="search" placeholder="Search runes…" aria-label="Search runes" />
         <div id="palette"></div>
       </aside>
       <section id="stage">
         <svg id="board" aria-label="Circuit board">
           <defs>
-            <radialGradient id="halo">
-              <stop stop-color="#26305a" stop-opacity=".52" />
-              <stop offset="1" stop-color="#121831" stop-opacity="0" />
-            </radialGradient>
-            <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
-              <circle cx="1" cy="1" r="1" fill="#8292bb" opacity=".22" />
+            <linearGradient id="brass" x2="1" y2="1">
+              <stop stop-color="#e6bd82" />
+              <stop offset=".38" stop-color="#936537" />
+              <stop offset=".64" stop-color="#efc991" />
+              <stop offset="1" stop-color="#aa7746" />
+            </linearGradient>
+            <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="1" cy="1" r="1" fill="#b8c7c5" opacity=".2" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#dots)" />
-          <g id="stars"></g>
           <g id="world">
             <g id="circle"></g>
+            <g id="marks"></g>
             <g id="wires"></g>
             <g id="nodes"></g>
             <g id="overlay"></g>
           </g>
         </svg>
         <div id="tools">
-          <button id="pointer" title="Select (V)">↖</button><button id="pan" title="Pan (H)">✥</button><i></i
-          ><button id="undo" title="Undo (Ctrl+Z)">↶</button
-          ><button id="redo" title="Redo (Ctrl+Y)">↷</button>
+          <button id="pointer" title="Select (V)" aria-label="Select">
+            <svg viewBox="0 0 24 24"><path d="M5 3 19 14 12 15 9 21Z" /></svg>
+          </button>
+          <button id="pan" title="Pan (H)" aria-label="Pan">
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M7 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6c0 4-3 6-6 6h-2q-3 0-5-4l-3-5q-1-3 2-2l2 2Z"
+              />
+            </svg>
+          </button>
+          <i></i>
+          <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">
+            <svg viewBox="0 0 24 24"><path d="M8 5 3 10 8 15M3 10H15a5 5 0 0 1 0 10H12" /></svg>
+          </button>
+          <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">
+            <svg viewBox="0 0 24 24"><path d="M16 5 21 10 16 15M21 10H9a5 5 0 0 0 0 10H12" /></svg>
+          </button>
         </div>
         <div id="zoom">
           <button id="minus" title="Zoom out">−</button><button id="fit" title="Fit circuit"></button
@@ -68,19 +85,33 @@
         <div id="notice" role="status"></div>
         <svg id="map" width="120" height="85" aria-label="Circuit overview"></svg>
         <div id="legend">
-          <span class="high">● High</span><span class="low">● Low</span><span class="error">● Unknown</span>
+          <span class="high">High</span><span class="low">Low</span><span class="error">Unknown</span>
         </div>
       </section>
       <aside id="right">
+        <section id="ring-panel">
+          <h2>Main ring <output id="lit"></output></h2>
+          <div class="line">
+            <label for="count">Marks</label>
+            <input type="number" id="count" min="1" max="96" step="1" />
+          </div>
+          <div class="line">
+            <label><input type="checkbox" id="automatic" /> Advance on tick</label>
+          </div>
+          <div class="ring-actions">
+            <button id="advance" title="Light the next mark clockwise">Next mark</button>
+            <button id="clear-ring" title="Clear manual lights and stop the sequence">Clear</button>
+          </div>
+        </section>
         <section id="experiment" hidden>
           <h2 id="experiment-title"></h2>
           <p id="experiment-steps"></p>
           <button id="restart">Start fresh</button>
         </section>
-        <h2><span>◇</span> Inspector</h2>
+        <h2>Inspector</h2>
         <div id="inspector"></div>
         <div id="layers">
-          <h2><span>◈</span> Layers</h2>
+          <h2>Layers</h2>
           <div id="rows"></div>
           <label><input type="checkbox" id="isolate" /> Isolate active layer</label>
         </div>
@@ -88,7 +119,7 @@
     </main>
     <footer>
       <span id="status"></span
-      ><span id="hint">Click an input to toggle it · Drag between ports to connect</span
+      ><span id="hint">Click a ring mark to light it · Drag between ports to connect</span
       ><span id="saved"></span>
     </footer>
     <dialog id="gallery">
@@ -97,13 +128,21 @@
         <button id="dismiss">Close</button>
       </div>
       <p>
-        Open an example to try it. To use the same circuit in another build, place its rune from the
-        Formations section of the library.
+        Open an example to try it. The Formations section of the library has reusable versions of the six
+        formations. Use the Ring rune to drive the main ring.
       </p>
       <div id="recipes"></div>
     </dialog>
     <dialog id="guide">
       <h2>Working with runes</h2>
+      <p>
+        Click any mark on the main ring to toggle it. Next mark fills clockwise from the top. Enable Advance
+        on tick to repeat the sequence with Step or Run. Clear stops the sequence and clears manual lights.
+      </p>
+      <p>
+        Wire a signal to a Ring rune’s Count input to light that many marks. Offset shifts the start
+        clockwise. Circuit signals stay lit while driven.
+      </p>
       <p>
         Click a library rune, then click the board to place it. You can also drag it directly. Move runes by
         dragging. Click an input to toggle its signal.

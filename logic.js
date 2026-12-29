@@ -4,6 +4,7 @@ const catalog = {
   Constant: [[], ['Out'], 'Emit a fixed unsigned value.'],
   Clock: [[], ['Pulse'], 'Alternate between 0 and 1 every tick.'],
   Lamp: [['In'], [], 'Display the incoming signal.'],
+  Ring: [['Count', 'Offset'], [], 'Light Count marks clockwise, starting Offset marks from the top.'],
   AND: [['A', 'B'], ['Out'], 'High when both inputs are high.'],
   OR: [['A', 'B'], ['Out'], 'High when either input is high.'],
   XOR: [['A', 'B'], ['Out'], 'High when exactly one input is high.'],
@@ -60,6 +61,7 @@ function gate(type, values) {
       return [c === null ? (a === b ? a : null) : c ? b : a]
     case 'Demux':
       return b === null ? [null, null] : b ? [0, a] : [a, 0]
+    case 'Ring':
     case 'Via':
     case 'Lamp':
       return [a]
@@ -144,10 +146,34 @@ function settle(graph, tick, external = [], pending = []) {
   }
   return result
 }
+const maxMarks = 96
+function newRing() {
+  return { count: 12, manual: [], progress: 0, automatic: false }
+}
+function advanceRing(ring) {
+  ring.progress = ring.progress === ring.count ? 0 : ring.progress + 1
+}
+function litMarks(graph) {
+  const { count, manual, progress } = graph.ring
+  const active = new Set(manual)
+  for (let i = 0; i < progress; i++) active.add(i)
+  function collect(nodes) {
+    for (const n of nodes) {
+      if (n.graph) collect(n.graph.nodes)
+      if (n.type !== 'Ring') continue
+      const [length, offset] = n.inputs
+      if (length === null || offset === null) continue
+      for (let i = 0; i < Math.min(length, count); i++) active.add((offset + i) % count)
+    }
+  }
+  collect(graph.nodes)
+  return active
+}
 function simulate(graph, tick, advance = false) {
   const pending = []
   settle(graph, tick, [], pending)
   if (advance) {
+    if (graph.ring?.automatic) advanceRing(graph.ring)
     pending.forEach((n) => sample(n, n.inputs))
     settle(graph, tick)
   }
@@ -184,15 +210,16 @@ function connect(graph, from, to, input = 0, output = 0) {
   graph.wires.push({ from: from.id, to: to.id, input, output })
 }
 function example(name) {
-  const graph = { nodes: [], wires: [], next: 1, templates: {}, name, tick: 0 }
+  const graph = { nodes: [], wires: [], next: 1, templates: {}, name, tick: 0, ring: newRing() }
   const node = (...args) => addNode(graph, ...args)
   const link = (...args) => connect(graph, ...args)
   if (name === 'Blank') return graph
-  if (name === 'Counter') {
+  if (name === 'Counter' || name === 'Ring counter') {
     const counter = node('Counter', 0, 0)
     link(node('Clock', -220, -90), counter)
     link(node('Input', -220, 90, 'Reset'), counter, 1)
-    link(counter, node('Lamp', 220, 0, 'Count'))
+    if (name === 'Ring counter') link(counter, node('Ring', 220, 0))
+    else link(counter, node('Lamp', 220, 0, 'Count'))
     return graph
   }
   const a = node('Input', -220, -90, name === 'SR latch' ? 'Set' : 'A')
@@ -232,4 +259,5 @@ function example(name) {
   }
   return graph
 }
-if (typeof module !== 'undefined') module.exports = { example, simulate, addNode, connect, gate, reset }
+if (typeof module !== 'undefined')
+  module.exports = { example, simulate, addNode, connect, gate, reset, newRing, advanceRing, litMarks }
