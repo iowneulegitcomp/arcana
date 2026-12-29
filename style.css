@@ -95,6 +95,54 @@ button.gold:hover {
   font-weight: 600;
   max-width: 200px;
 }
+#examples {
+  color: var(--gold);
+}
+#experiment {
+  padding: 14px;
+  margin-bottom: 20px;
+  border: 1px solid #4c4352;
+  border-radius: 9px;
+  background: #1a1d30;
+}
+#experiment h2 {
+  color: var(--gold);
+  margin-bottom: 8px;
+  font-size: 18px;
+}
+#experiment p {
+  margin: 0 0 12px;
+  color: #e1e6f5;
+}
+#experiment button {
+  font-size: 12px;
+  padding: 5px 9px;
+}
+#gallery {
+  width: min(90vw, 700px);
+}
+#gallery h2 {
+  margin: 0;
+}
+#recipes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 10px;
+}
+#recipes button {
+  text-align: left;
+  padding: 16px;
+}
+#recipes strong {
+  display: block;
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+#recipes span {
+  color: #cbd3e9;
+  line-height: 1.5;
+  font-size: 13px;
+}
 .controls {
   margin: auto;
 }
@@ -453,7 +501,7 @@ dialog::backdrop {
     min-width: 50px;
   }
 }
-@media (max-width: 850px) {
+@media (max-width: 950px) {
   body {
     grid-template-rows: auto 1fr 30px;
   }

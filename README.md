@@ -6,6 +6,31 @@ A browser-based runic circuit sandbox. Open `index.html` in a modern browser. Th
 
 Click A and B to change the inputs. Sum is the XOR of the two inputs and Carry is their AND. Select XOR to see the highlighted truth table row. The circuit menu also includes a full adder, an AND gate, an SR latch, a 4-bit counter and a blank board.
 
+## Six playable formations
+
+Choose **Examples** and open a circuit to see its wiring and an experiment in the inspector. The app saves each board locally. **Start fresh** restores the original example. Undo restores the previous board.
+
+| Formation | Experiment |
+| --- | --- |
+| Three-key lock | Set A, B and C to 1, 0 and 1. The Unlocked lamp turns gold. |
+| Parity alarm | Toggle one bit to trigger the alarm. Toggle another to clear it. |
+| Shift register | Step once, turn Data off and run. The single 1 moves from Q0 to Q3, then disappears. |
+| Rune sequencer | Run to cycle through four lamps. Turn Hold on to pause the sequence. |
+| Memory vault | Step to write 9 to address 0. Turn Write off, switch to address 1 and back to see 9 again. |
+| Four-mode ALU | Select A or B to edit the operands. Mode 1 and Mode 0 select sum (00), equality (01), greater-than (10) or sum plus one (11). The Sum carry lamp always shows overflow from A + B. |
+
+The **Formations** section of the library contains compact versions of all six circuits. Connect a Clock to the clock port of each timed formation. For the ALU and vault, connect a Constant, Bus or another word source to each data port. The vault accepts addresses 0–15 when you supply a 4-bit word.
+
+## Larger projects to build
+
+- **Timed combination lock** — Feed the lock into an AND gate with a counter comparison. Open only when the code is correct and the count is below a time limit.
+- **Pattern recorder** — Connect a counter to RAM's address and a Bus to its data. Write a pattern, turn Write off, reset only the counter and read the stored words through Split and four lamps.
+- **Four-step puzzle** — Use the sequencer to select a different key at each stage. Compare the selected input with the expected value and use a latch to remember any mistake.
+- **Error-checking link** — Transmit four data bits and a parity bit. Recompute parity on the receiving side and use XOR to flag a mismatch. A single flipped bit triggers the alarm.
+- **8-bit adder** — Add the low and high nibbles separately. Feed the low carry into a third Add with the high sum. OR the two high carry outputs for overflow.
+- **Running total** — Feed a Register into Add with a second operand and return the sum to the Register. Every rising edge adds the operand modulo 16.
+- **Tiny programmable calculator** — Use a counter to address RAM instructions. Split each word into two ALU mode bits and two operand bits. Store each result in a register for the next instruction.
+
 ## Build a circuit
 
 - Click a library rune and then click the board, or drag it into place. Placement snaps to a grid or to nearby rings.

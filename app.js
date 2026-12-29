@@ -59,7 +59,16 @@ const signal = (v) => (v === null ? 'error' : v ? 'high' : 'low')
 const value = (v) => '<span class="num ' + signal(v) + '">' + display(v) + '</span>'
 const byId = (id) => graph.nodes.find((n) => n.id === id)
 const key = 'arcana-v1'
-const examples = ['Half adder', 'Full adder', 'AND gate', 'SR latch', 'Counter', 'Blank']
+const examples = [
+  'Half adder',
+  'Full adder',
+  'AND gate',
+  'SR latch',
+  'Counter',
+  ...Object.keys(formations),
+  'Blank',
+]
+const builtIns = Object.fromEntries(Object.keys(formations).map((name) => [name, formationTemplate(name)]))
 let projects = {}
 try {
   projects = JSON.parse(localStorage.getItem(key)) || {}
@@ -135,6 +144,8 @@ function step() {
 function load(next) {
   pause()
   graph = next
+  $('isolate').checked = false
+  $('right').scrollTop = 0
   samples.clear()
   active = 0
   selected = graph.nodes
@@ -151,7 +162,10 @@ function load(next) {
 function palette() {
   const query = $('search').value.toLowerCase()
   $('palette').innerHTML =
-    Object.entries({ ...groups, Formations: Object.keys(graph.templates) })
+    Object.entries({
+      ...groups,
+      Formations: [...new Set([...Object.keys(graph.templates), ...Object.keys(builtIns)])],
+    })
       .map(([title, types]) => {
         const matching = types.filter((type) => type.toLowerCase().includes(query))
         if (!matching.length) return ''
@@ -165,7 +179,7 @@ function palette() {
                 '<button class="tile" draggable="true" data-type="' +
                 escapeText(type) +
                 '" title="' +
-                escapeText(catalog[type]?.[2] || type) +
+                escapeText(catalog[type]?.[2] || formations[type]?.purpose || type) +
                 '">' +
                 icon(type) +
                 escapeText(type) +
@@ -631,6 +645,12 @@ function inspect() {
 }
 function render() {
   simulate(graph, graph.tick)
+  const experiment = formations[graph.name]
+  $('experiment').hidden = !experiment
+  if (experiment) {
+    $('experiment-title').textContent = graph.name
+    $('experiment-steps').textContent = experiment.try
+  }
   draw()
   inspect()
   $('tick').textContent = 'Tick ' + graph.tick
@@ -668,7 +688,12 @@ function formation() {
   if (block.wires.some((w) => inputs.some((n) => n.id === w.to))) return message('Inputs must be sources')
   const name = prompt('Formation name')?.trim()
   if (!name) return
-  if (!/^[a-z][a-z0-9 _-]{0,17}$/i.test(name) || name in catalog || name in graph.templates)
+  if (
+    !/^[a-z][a-z0-9 _-]{0,17}$/i.test(name) ||
+    name in catalog ||
+    name in graph.templates ||
+    name in builtIns
+  )
     return message('Choose a unique name of up to 18 characters')
   checkpoint()
   reset(block)
@@ -709,7 +734,12 @@ function collision(x, y, layer, ignore = []) {
   )
 }
 function place(type, at) {
-  if (!Object.hasOwn(catalog, type) && !Object.hasOwn(graph.templates, type)) return
+  if (
+    !Object.hasOwn(catalog, type) &&
+    !Object.hasOwn(graph.templates, type) &&
+    !Object.hasOwn(builtIns, type)
+  )
+    return
   const radius = Math.hypot(at.x, at.y)
   const ring = [112, 180, 235, 279, 315].find((r) => Math.abs(r - radius) < 8)
   const angle = (Math.round((Math.atan2(at.y, at.x) * 12) / Math.PI) * Math.PI) / 12
@@ -717,6 +747,8 @@ function place(type, at) {
   const y = ring ? Math.round(ring * Math.sin(angle)) : Math.round(at.y / 10) * 10
   if (collision(x, y, active)) return message('Leave space between runes')
   checkpoint()
+  if (Object.hasOwn(builtIns, type) && !Object.hasOwn(graph.templates, type))
+    graph.templates[type] = structuredClone(builtIns[type])
   selected = [addNode(graph, type, x, y, type, active).id]
   cancel()
   render()
@@ -913,7 +945,30 @@ $('isolate').onchange = () => {
   render()
 }
 $('search').oninput = palette
-$('project').onchange = (e) => load(projects[e.target.value] || example(e.target.value))
+function openProject(name) {
+  load(projects[name] || (Object.hasOwn(formations, name) ? buildExample(name) : example(name)))
+}
+$('project').onchange = (e) => openProject(e.target.value)
+$('examples').onclick = () => {
+  $('gallery').showModal()
+}
+$('dismiss').onclick = () => $('gallery').close()
+for (const [name, recipe] of Object.entries(formations)) {
+  const button = document.createElement('button')
+  button.innerHTML =
+    '<strong>' + escapeText(name) + '</strong><span>' + escapeText(recipe.purpose) + '</span>'
+  button.onclick = () => {
+    $('gallery').close()
+    openProject(name)
+  }
+  $('recipes').append(button)
+}
+$('restart').onclick = () => {
+  const before = structuredClone(graph)
+  load(buildExample(graph.name))
+  checkpoint(before)
+  draw()
+}
 $('play').onclick = () => {
   if (timer) return pause()
   timer = setInterval(step, 500)

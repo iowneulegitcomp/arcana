@@ -6,6 +6,7 @@
     <title>ARCANA · Runic Circuit Sandbox</title>
     <link rel="stylesheet" href="style.css" />
     <script defer src="logic.js"></script>
+    <script defer src="formations.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -18,6 +19,7 @@
         >ARCANA
       </div>
       <div class="project"><select id="project" aria-label="Circuit"></select></div>
+      <button id="examples">Examples</button>
       <div class="controls">
         <button id="play" class="gold">▶ Run</button><button id="step" title="Advance one tick">Step</button
         ><button id="reset" title="Reset clock and memory">Reset</button><span id="tick"></span>
@@ -70,6 +72,11 @@
         </div>
       </section>
       <aside id="right">
+        <section id="experiment" hidden>
+          <h2 id="experiment-title"></h2>
+          <p id="experiment-steps"></p>
+          <button id="restart">Start fresh</button>
+        </section>
         <h2><span>◇</span> Inspector</h2>
         <div id="inspector"></div>
         <div id="layers">
@@ -84,6 +91,17 @@
       ><span id="hint">Click an input to toggle it · Drag between ports to connect</span
       ><span id="saved"></span>
     </footer>
+    <dialog id="gallery">
+      <div class="line">
+        <h2>Rune formations</h2>
+        <button id="dismiss">Close</button>
+      </div>
+      <p>
+        Open an example to try it. To use the same circuit in another build, place its rune from the
+        Formations section of the library.
+      </p>
+      <div id="recipes"></div>
+    </dialog>
     <dialog id="guide">
       <h2>Working with runes</h2>
       <p>
